@@ -5,6 +5,12 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-11-29 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): QA test design (Nov 2026 search returned only evergreen vendor guides on EP/BVA/decision-table/state-transition/pairwise — already covered by behavioral-coverage-matrix, qa-test-generation, pairwise-combinatorial-testing), AI chatbot/LLM testing (Promptfoo 0.126.0, DeepEval 4.3.6, DeepTeam 1.0.10, Ragas 0.4.4 unchanged; Nov 2026 search returned only older items — arXiv 2601.22025, Microsoft ISE agentic-chatbot eval framework (Sep 2025), arXiv 2406.03339 — already covered by response-evaluator, llm-simulation-flywheel, llm-judge-bias, llm-multi-turn-degradation-testing), Playwright/web E2E (npm `@playwright/test` latest 1.65.1 already encoded, next 1.66.0-alpha-2026-11-28 only; upstream release-notes-js.md on main still tops out at 1.65; `@playwright/mcp` 0.0.86 unchanged), Maestro/mobile (CHANGELOG — 2.13.0 still latest, already encoded yesterday; Unreleased empty).
+
+- No changes — nothing new and verifiable.
+
 ## 2026-11-28 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): Maestro/mobile (CHANGELOG — **2.13.0 NEW**: previous Unreleased section shipped plus new iOS fixes; GitHub releases page not reachable from sandbox and web search had not yet indexed it, so the upstream CHANGELOG section is the source), Playwright/web E2E (npm `@playwright/test` latest 1.65.1 already encoded, next 1.66.0-alpha-2026-11-27 only; `@playwright/mcp` 0.0.86 unchanged), AI chatbot/LLM testing (Promptfoo 0.126.0, DeepEval 4.3.6, DeepTeam 1.0.10 unchanged; Nov 2026 search returned only older/general items — AI testing pyramid, trace-derived evals, arXiv 2601.22025 — already covered by response-evaluator, llm-simulation-flywheel, deepeval-llm-cicd).
