@@ -73,7 +73,7 @@ for (const r of ROUTES) {
   await page.goto(BASE + r, { waitUntil: 'domcontentloaded', timeout: 35000 });
   await page.waitForTimeout(1200);
   const res = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   const blockers = res.violations.filter(v => v.impact === 'critical' || v.impact === 'serious');
   out.push({ route: r,
     total: res.violations.length, critical: blockers.length,
@@ -118,8 +118,10 @@ test('A11Y-001: Login page has no critical violations', async ({ page }) => {
 | `wcag22aa` | WCAG 2.2 Level AA | Latest standard (2023) |
 | `best-practice` | axe best practices | Beyond WCAG |
 
-**Recommended minimum for new projects:** `['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']`
-(WCAG 2.2 AA is the current legal standard in many regions as of 2025+.)
+**Recommended minimum for new projects:** `['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']`
+(WCAG 2.2 AA is the current legal standard in many regions as of 2025+.) Don't drop `wcag21a`:
+`withTags` runs only rules carrying one of the listed tags, and some Level-A rules added in 2.1 —
+e.g. `label-content-name-mismatch` (on by default since axe-core 4.14.0) — are tagged `wcag21a` only.
 
 ---
 
@@ -386,6 +388,63 @@ the scan on that element before assuming the exclusion still applies.
 
 ---
 
+## axe-core 4.14.x (October–November 2026)
+
+4.14.0 shipped 2026-10-05, 4.14.1 on 2026-11-12 (current npm `latest`). Expect your violation
+**count to move** after `npm update` — one new default rule adds failures, many false-positive fixes
+remove them. Re-baseline any snapshot of violation counts rather than treating the diff as a regression.
+
+**`label-content-name-mismatch` is now ON by default** (WCAG 2.5.3 *Label in Name*, impact `serious`).
+It fails a control whose accessible name does not contain its visible text — the classic case is
+`<button aria-label="Submit form">Send</button>`: a voice-control user says "click Send" and nothing
+happens. Tags: `wcag21a`, `wcag253`, `EN-301-549`, `EN-9.2.5.3`. Practical consequences:
+
+- **Tag filters can hide it.** A scan with `withTags(['wcag2a','wcag2aa'])` or
+  `['wcag2aa','wcag21aa','wcag22aa']` never runs it. Include `wcag21a` (see the tag table above).
+- Matching is **word-based**: the visible label's words must appear in the accessible name —
+  `aria-label="Send message"` on visible "Send" passes; `aria-label="Submit"` fails. Parenthesised
+  visible text is ignored, and CJK / full-width text is normalised before comparing (relevant for
+  Vietnamese/Japanese UIs with mixed scripts).
+- Controls with value-text roles (`switch`, `checkbox`, `radio`, `menuitemcheckbox`,
+  `menuitemradio`) go to `results.incomplete`, not `violations` — the `toEqual([])`-on-violations
+  pattern won't surface them; log `incomplete` as shown in the 4.13.0 section.
+- Fix in the product, not the test: make the `aria-label` start with (or drop it in favour of) the
+  visible text. Excluding the rule hides a real WCAG A failure.
+
+```typescript
+// Targeted regression check for icon+text buttons / links after the upgrade
+const res = await new AxeBuilder({ page })
+  .withRules(['label-content-name-mismatch'])
+  .analyze();
+expect(res.violations.map(v => v.nodes.map(n => n.target))).toEqual([]);
+```
+
+**EN 301 549 v4 (EU harmonised standard for the European Accessibility Act).** Rules now carry
+`EN-301-549` plus clause tags (`EN-9.x.x.x`); 4.14.0 added a separate `EN-301-549v4` tag, so far only
+on `target-size` (WCAG 2.2 2.5.8, `EN-9.2.5.8`) — and `target-size` is still `enabled: false` by
+default, so it runs only when selected explicitly by tag or rule. For EU-facing products:
+
+```typescript
+const res = await new AxeBuilder({ page })
+  .withTags(['EN-301-549', 'EN-301-549v4'])   // EN 301 549 v3 + v4-only clauses
+  .analyze();
+```
+
+Deque has said a full v4.1.1 rule set follows separately — until then treat `EN-301-549v4` as
+partial coverage, not a conformance claim.
+
+**4.14.1 fixes worth re-checking old exclusions for:** `meta-viewport-scale` now *reports* invalid
+`user-scalable` / `maximum-scale` values (new failures possible); `target-size` ignores a widget
+that is the only child of another widget and overlapping links with the same destination;
+`empty-table-header` passes headers inside presentational tables; `link-in-text-block` ignores
+non-visible elements; `aria-valid-attr-value` no longer flags `aria-controls` when the popup exists;
+fixed/absolutely-positioned elements are placed correctly in the contrast/target-size grid (fewer
+false positives on sticky headers and floating buttons). 4.14.0 also marks empty low-contrast text
+inputs `incomplete` and makes `scrollable-region-focusable` with negative-tabindex content
+needs-review instead of a failure.
+
+---
+
 ## Checklist — A11Y Test Review
 
 - [ ] Every page/feature has at least one a11y scan test
@@ -400,6 +459,9 @@ the scan on that element before assuming the exclusion still applies.
 
 ## Sources
 - Playwright accessibility testing: https://playwright.dev/docs/accessibility-testing
+- axe-core 4.14.0 / 4.14.1 changelog (2026-10-05 / 2026-11-12): https://raw.githubusercontent.com/dequelabs/axe-core/develop/CHANGELOG.md
+- axe-core 4.14.1 rule metadata (tags, `enabled: false` on target-size) verified in the npm tarball: https://www.npmjs.com/package/axe-core/v/4.14.1
+- Deque — Find Label in Name issues in every scan with axe-core 4.14.0: https://www.deque.com/fr/blog/find-label-in-name-issues-in-every-scan-with-axe-core-4-14-0/
 - axe-core WCAG guide: https://www.qamadness.com/a-you-oriented-guide-to-axe-core-playwright-accessibility-testing/
 - Playwright a11y CI guide: https://testdino.com/blog/playwright-accessibility
 - Deque Systems 57% coverage study (2026): https://www.davidmello.com/software-testing/test-automation/playwright-accessibility-testing-axe-lighthouse-limitations

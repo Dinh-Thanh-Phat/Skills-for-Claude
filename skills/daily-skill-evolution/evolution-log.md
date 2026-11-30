@@ -5,6 +5,12 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-11-30 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): Playwright/web E2E incl. accessibility (npm `@playwright/test` latest 1.65.1 already encoded, next 1.66.0-alpha-2026-11-29 only; `@playwright/mcp` 0.0.86 unchanged; **axe-core 4.14.0 (2026-10-05) + 4.14.1 (2026-11-12) NEW to this repo** — accessibility-testing stopped at 4.13.0), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty; Nov 2026 search returned only older changelog/blog items), AI chatbot/LLM testing (Promptfoo 0.126.0, DeepEval 4.3.6, DeepTeam 1.0.10, Ragas 0.4.4 unchanged).
+
+- UPDATED: skills/accessibility-testing — new "axe-core 4.14.x" section: `label-content-name-mismatch` (WCAG 2.5.3) on by default, tagged `wcag21a` only so `wcag2a/wcag2aa/wcag21aa/wcag22aa` scans silently skip it (recommended tag set + audit snippet now include `wcag21a`); word-based/CJK-normalised matching, value-text roles → `incomplete`; EN 301 549 / new `EN-301-549v4` tag (only on `target-size`, still `enabled: false`); 4.14.1 fixes affecting old exclusions (meta-viewport-scale, target-size, sticky/fixed grid) — https://raw.githubusercontent.com/dequelabs/axe-core/develop/CHANGELOG.md, https://www.npmjs.com/package/axe-core/v/4.14.1, https://www.deque.com/fr/blog/find-label-in-name-issues-in-every-scan-with-axe-core-4-14-0/
+
 ## 2026-11-29 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): QA test design (Nov 2026 search returned only evergreen vendor guides on EP/BVA/decision-table/state-transition/pairwise — already covered by behavioral-coverage-matrix, qa-test-generation, pairwise-combinatorial-testing), AI chatbot/LLM testing (Promptfoo 0.126.0, DeepEval 4.3.6, DeepTeam 1.0.10, Ragas 0.4.4 unchanged; Nov 2026 search returned only older items — arXiv 2601.22025, Microsoft ISE agentic-chatbot eval framework (Sep 2025), arXiv 2406.03339 — already covered by response-evaluator, llm-simulation-flywheel, llm-judge-bias, llm-multi-turn-degradation-testing), Playwright/web E2E (npm `@playwright/test` latest 1.65.1 already encoded, next 1.66.0-alpha-2026-11-28 only; upstream release-notes-js.md on main still tops out at 1.65; `@playwright/mcp` 0.0.86 unchanged), Maestro/mobile (CHANGELOG — 2.13.0 still latest, already encoded yesterday; Unreleased empty).
