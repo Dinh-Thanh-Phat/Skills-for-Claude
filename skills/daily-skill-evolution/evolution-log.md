@@ -5,6 +5,12 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-01 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): Playwright/web E2E (npm `@playwright/test` latest 1.65.1 already encoded, next 1.66.0-alpha-2026-11-30 only; `@playwright/mcp` 0.0.86, axe-core 4.14.1 unchanged), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty; Dec 2026 search returned only general 2026 guides), AI chatbot/LLM testing (Promptfoo 0.126.0, DeepEval 4.3.6, DeepTeam 1.0.10, Ragas 0.4.4 unchanged; Dec 2026 agent-eval search returned only older surveys already covered), QA test design (oracle-adequacy research search surfaced the oracle-gap line of work — not encoded anywhere in the repo; arxiv.org and eprints.whiterose.ac.uk unreachable from sandbox, so figures taken from search-indexed abstracts).
+
+- UPDATED: skills/mutation-testing-stryker — new "Oracle Gap — Where to Strengthen Assertions First" section: gap = coverage − mutation score as the prioritisation key (positive vs negative gaps), ESEM 2025 findings (gaps 5–39% of covered statements; data-loading, iteration and output-update statements most often unchecked; pseudo-tested identification best at locating weak tests, median in-gap mutation score 0.32 vs 0.76/0.50), Python script that ranks files by joining `coverage-summary.json` with Stryker `mutation.json`, survived-`BlockStatement` as the JS pseudo-tested signal (Descartes for Java), report-not-gate advice; also corrected the JSON report path to `reports/mutation/mutation.json` — https://arxiv.org/abs/2309.02395, https://conf.researchr.org/details/esem-2025/esem-2025-technical-track/10/Where-Tests-Fall-Short-Empirically-Analyzing-Oracle-Gaps-in-Covered-Code
+
 ## 2026-11-30 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): Playwright/web E2E incl. accessibility (npm `@playwright/test` latest 1.65.1 already encoded, next 1.66.0-alpha-2026-11-29 only; `@playwright/mcp` 0.0.86 unchanged; **axe-core 4.14.0 (2026-10-05) + 4.14.1 (2026-11-12) NEW to this repo** — accessibility-testing stopped at 4.13.0), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty; Nov 2026 search returned only older changelog/blog items), AI chatbot/LLM testing (Promptfoo 0.126.0, DeepEval 4.3.6, DeepTeam 1.0.10, Ragas 0.4.4 unchanged).

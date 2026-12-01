@@ -125,13 +125,13 @@ Add the tests to src/utils/pricing.spec.ts."
 
 ```bash
 npx stryker run --reporters json
-# writes reports/mutation.json — parse survivors programmatically
+# writes reports/mutation/mutation.json (default jsonReporter.fileName) — parse survivors programmatically
 ```
 
 ```python
 import json
 
-report = json.load(open("reports/mutation.json"))
+report = json.load(open("reports/mutation/mutation.json"))
 survivors = [
     m for m in report["files"].values()
     for mutant in m["mutants"]
@@ -182,6 +182,59 @@ Start `break` at 55% and tighten by 5% each sprint. Don't jump straight to 80% b
 
 Use both: high coverage + low mutation score = tests run the code but don't assert anything meaningful.
 
+---
+
+## Oracle Gap — Where to Strengthen Assertions First
+
+**Oracle gap** = code coverage − mutation score for a file or function (Jain, Kalburgi, Le Goues, Groce, ISSRE 2023). It measures how much code tests *execute* without any assertion that depends on it. This makes it a better ranking key than either metric alone:
+
+- Sorting by **coverage** never surfaces weak assertions, because those files already look green.
+- Sorting by **mutation score** mostly lists poorly covered, often unimportant code. Those mutants are `NoCoverage`, and adding a test there is a coverage task, not an oracle task.
+- A **large positive gap** means the code runs but its results are not checked. Fix it first.
+- A **negative gap** (mutation score higher than coverage) is usually trivial, such as logging or glue code. Ignore it.
+
+Gaps are large in practice. A study of 30 Java classes from 6 OSS projects found oracle gaps of **5–39% of covered statements** (Maton, Kapfhammer, McMinn, ESEM 2025). The statements most often left unchecked were **data loading, loops (iteration), and output/state updates**. When writing assertions for a gap, check the loaded data, the per-iteration effects, and the final output or state.
+
+### Ranking files by gap (Stryker + Istanbul/V8 coverage)
+
+```bash
+npx vitest run --coverage --coverage.reporter=json-summary   # writes coverage/coverage-summary.json
+npx stryker run --reporters json,html                        # writes reports/mutation/mutation.json
+```
+
+```python
+import json, os
+cov = json.load(open("coverage/coverage-summary.json"))
+mut = json.load(open("reports/mutation/mutation.json"))
+VALID = {"Killed", "Survived", "NoCoverage", "Timeout"}      # exclude CompileError/RuntimeError/Ignored
+rows = []
+for path, f in mut["files"].items():
+    ms = [m for m in f["mutants"] if m["status"] in VALID]
+    if not ms: continue
+    score = 100 * sum(m["status"] in ("Killed", "Timeout") for m in ms) / len(ms)
+    c = cov.get(os.path.abspath(path)) or cov.get(path)
+    if not c: continue
+    line_cov = c["lines"]["pct"]
+    rows.append((line_cov - score, path, line_cov, score))
+for gap, path, lc, ms in sorted(rows, reverse=True)[:15]:
+    print(f"gap {gap:5.1f}  cov {lc:5.1f}  mut {ms:5.1f}  {path}")
+```
+
+Work from the top of the list. In each file, open the **Survived** mutants. Skip **NoCoverage** mutants, which belong to a different, coverage-focused backlog.
+
+### Pseudo-tested code — fastest signal
+
+Among the three gap-detection approaches compared in the ESEM 2025 study, **pseudo-tested statement/method identification** best located weakly tested code (lowest median mutation score inside its gaps: 0.32, vs 0.76 for dynamic-slice checked coverage and 0.50 for observational slicing). The authors recommend it for quickly finding where to improve fault detection.
+
+- **JS/TS (Stryker):** survived `BlockStatement` mutants (whole function body emptied) are the closest equivalent. When a body can be deleted and every test still passes, that function is pseudo-tested. Triage these before other survivors:
+  ```python
+  pseudo = [(p, m["location"]["start"]["line"]) for p, f in mut["files"].items()
+            for m in f["mutants"] if m["status"] == "Survived" and m["mutatorName"] == "BlockStatement"]
+  ```
+- **Java:** PIT with the Descartes extreme-mutation engine reports pseudo-tested methods directly.
+
+**Gate idea:** do not set a CI threshold on the gap itself, because it is noisy on small files. Use it as a **ranked report** next to the `break` threshold, and review the top 5 gap files each sprint.
+
 ## Sources
 
 - [StrykerJS — GitHub](https://github.com/stryker-mutator/stryker-js)
@@ -189,3 +242,5 @@ Use both: high coverage + low mutation score = tests run the code but don't asse
 - [Announcing Incremental Mode — Stryker Blog](https://stryker-mutator.io/blog/announcing-incremental-mode/)
 - [How to Configure Mutation Testing with Stryker — OneUptime (Jan 2026)](https://oneuptime.com/blog/post/2026-01-25-mutation-testing-with-stryker/view)
 - [AI Test Generation and Code Quality Trends 2026 — LaraCopilot](https://laracopilot.com/blog/ai-test-generation-2026/)
+- [Mind the Gap: The Difference Between Coverage and Mutation Score Can Guide Testing Efforts — Jain, Kalburgi, Le Goues, Groce (ISSRE 2023)](https://arxiv.org/abs/2309.02395)
+- [Where Tests Fall Short: Empirically Analyzing Oracle Gaps in Covered Code — Maton, Kapfhammer, McMinn (ESEM 2025)](https://conf.researchr.org/details/esem-2025/esem-2025-technical-track/10/Where-Tests-Fall-Short-Empirically-Analyzing-Oracle-Gaps-in-Covered-Code)
