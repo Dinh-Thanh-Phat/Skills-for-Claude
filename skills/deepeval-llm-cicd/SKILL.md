@@ -25,7 +25,10 @@ description: |
   "deepeval webrtc voice testing", "aiortc voice agent test", "deepeval Jev", "TypeSafe AI",
   "System One model", "deepeval set-typesafe", "TypeSafeModel", "Jev judge model",
   "deepeval Classifiers", "TopicClassifier", "UseCaseClassifier", "IssueClassifier", "multi_label classifier", "label discovery", "categorical LLM-as-judge", "deepeval eval_mode", "DEEPEVAL_EVAL_MODE",
-  "deepeval set-eval-mode", "hybrid eval mode deepeval", "system_one eval mode".
+  "deepeval set-eval-mode", "hybrid eval mode deepeval", "system_one eval mode",
+  "deepeval 4.3.7", "ResponseLatencyMetric", "TimeToFirstResponseMetric", "AudioLoopMetric", "EchoMetric",
+  "BackgroundNoiseMetric", "UnexpectedCallEndMetric", "RepromptMetric", "DEEPEVAL_VOICE_EVAL_MODE",
+  "call_recording_path deprecated", "agent_channel", "AgentJudge", "agent-as-a-judge deepeval".
 ---
 
 # DeepEval — LLM Quality CI/CD Regression Testing
@@ -768,6 +771,110 @@ Sources: https://raw.githubusercontent.com/confident-ai/deepeval/main/deepeval/v
 https://raw.githubusercontent.com/confident-ai/deepeval/main/deepeval/voice/connectors/transports/__init__.py,
 https://pypi.org/pypi/deepeval/json (raw PyPI JSON confirms 4.2.3 uploaded 2026-09-14, one day after 4.2.2 — cross-checked against a WebFetch summary of the same endpoint that hallucinated "December 2024" upload dates for these same version numbers, discarded per this log's standing practice; wheel diff of 4.2.2 vs 4.2.3 confirms `transports/webrtc.py` and the `WebRTCConnector` export are new in 4.2.3)
 
+### Granular Voice Detectors, Hybrid Voice Mode & Call Recordings (v4.3.7, December 2026)
+
+DeepEval 4.3.7 (PyPI 2026-12-01, no GitHub release notes — verified by diffing the 4.3.6 vs 4.3.7
+wheels) splits the seven composite voice metrics above into **25 single-defect detectors** under
+`deepeval/metrics/voice/{audio_defects,audio_level,prosody,timing,responsiveness,speech_quality}/`.
+The seven composites (and `AudioGlitchMetric`, `TranscriptionAccuracyMetric`) still exist and old
+module paths (`deepeval.metrics.voice.naturalness`, `deepeval.metrics.audio_glitch`, …) are aliased —
+**nothing breaks on upgrade**. All new detectors import from `deepeval.metrics`:
+
+| Group | Metrics (key knob, default) |
+|---|---|
+| Audio defects | `AbruptCutoffMetric`, `AudioClippingMetric`, `AudioDropoutMetric`, `AudioLoopMetric`, `DeadStreamMetric`, `HeldToneMetric`, `EchoMetric` (needs stereo call recording) |
+| Audio level | `BackgroundNoiseMetric(min_snr_db=18)` (replies <2 s skipped), `LoudnessMetric(min_dbfs=-32, max_dbfs=-10)`, `LoudnessConsistencyMetric(max_shift_db=7)` (≥3 replies), `VolumeVarianceMetric(max_drift_db=15)` (replies <6 s skipped) |
+| Prosody | `PitchVariationMetric(min_spread_semitones=1, max_spread_semitones=None)`, `AbruptPitchJumpMetric`, `PitchConsistencyMetric(max_shift_semitones=3)`, `SpeakingRateMetric(3.5–10.0 syllables/s)`, `PausesMetric(max_pause_ms=4000, max_pause_percent=50)` |
+| Timing | `ResponseLatencyMetric(max_latency_seconds=4)`, `TimeToFirstResponseMetric(max_wait_seconds=3)` (score is 1 or 0), `ResponseDelayConsistencyMetric(max_shift_seconds=2)`, `AgentInterruptionMetric`, `UserInterruptionMetric` |
+| Responsiveness | `FailedResponseMetric`, `SilentReplyMetric`, `RepromptMetric` (hybrid only), `UnexpectedCallEndMetric` (reads `metadata["end_reason"]`; 1 or 0) |
+
+Every score is "share of replies/exchanges **without** the defect" (1 = clean), default
+`threshold=0.5` — **raise thresholds for CI gates** (e.g. `ResponseLatencyMetric(threshold=0.9)`),
+0.5 lets half the replies fail. Why use the granular ones: a failing composite
+(`VoiceNaturalnessMetric` = clipping+dropout+loop+pauses+noise+rate+pitch) doesn't say *which*
+defect regressed; gate on the detectors that map to bugs you actually ship (TTS clipping, stuck
+buffer loops, slow first response) and keep the composite as a dashboard number.
+
+```python
+from deepeval import assert_test
+from deepeval.metrics import (ResponseLatencyMetric, TimeToFirstResponseMetric,
+                              AudioLoopMetric, EchoMetric, UnexpectedCallEndMetric)
+from deepeval.test_case import ConversationalTestCase, Turn, Audio
+
+tc = ConversationalTestCase(
+    turns=[...],                                  # Turn(..., audio=...) as before, optional
+    audio=Audio(url="calls/run_42.wav"),          # NEW: whole-call stereo WAV
+    agent_channel="right",                        # NEW: default "right" (caller = left)
+    metadata={"end_reason": "completed"},         # read by UnexpectedCallEndMetric
+)
+assert_test(tc, [
+    ResponseLatencyMetric(max_latency_seconds=2, threshold=0.9),
+    TimeToFirstResponseMetric(max_wait_seconds=3),
+    AudioLoopMetric(threshold=1.0),               # zero tolerance for stuck-buffer loops
+    EchoMetric(threshold=0.9),                    # returns no score without a stereo recording
+    UnexpectedCallEndMetric(),
+])
+```
+
+Gotchas (verified against the 4.3.7 wheel):
+- **`call_recording_path` is deprecated** → use `ConversationalTestCase(audio=Audio(url=...))`.
+  The old kwarg/property still works but emits `DeprecationWarning` (fails suites run with
+  `-W error`). Setting `audio` also sets `voice=True`. `audio`/`agent_channel` are excluded from
+  serialization, so the recording is never uploaded to Confident AI.
+- **New `DEEPEVAL_VOICE_EVAL_MODE`** (`deterministic` default | `hybrid`), separate from
+  `DEEPEVAL_EVAL_MODE`. In `hybrid`, each event the acoustic detector flags is clipped and sent to an
+  `audio_decision_model` (new OpenAI-audio / Hume backends) that dismisses false alarms. Precedence:
+  metric `eval_mode=` → env var → deterministic. An invalid `eval_mode=` string raises `ValueError`;
+  an invalid env value is silently ignored (= deterministic) — assert the env value in CI if you rely
+  on hybrid. `RepromptMetric`, `AgentResponsivenessMetric`, `VoiceReliabilityMetric` are
+  hybrid-only (need a decision model); the pure-DSP ones (`AudioClippingMetric`, `AudioLoopMetric`,
+  `HeldToneMetric`, `Loudness*`, `PitchConsistency`, timing latency metrics) stay deterministic.
+  Keep per-PR gates **deterministic** (free, repeatable); use hybrid for nightly runs on real
+  recordings where noise causes false flags.
+- `AudioIntegrityMetric` now combines five checks (cut-off, loop, dropout, clipping, silent reply) and
+  scores **0 outright** when there are no assistant turns or audio can't be decoded.
+- Each metric class now carries `evaluator_info` (summary / use_when / avoid_when / score_meaning) —
+  `print(ResponseLatencyMetric.evaluator_info.score_meaning)` is the quickest way to read what a
+  threshold means.
+
+Sources: https://pypi.org/project/deepeval/4.3.7/ (wheel diff vs 4.3.6:
+`deepeval/metrics/voice/__init__.py`, `deepeval/config/voice_eval_mode.py`,
+`deepeval/test_case/conversational_test_case.py`), https://deepeval.com/docs/metrics-voice-reliability
+
+## AgentJudge — Agent-as-a-Judge (v4.3.7, December 2026)
+
+`AgentJudge` takes a plain-language prompt ("is retrieval good enough?") and runs a small tool-using
+agent loop: it reads the test case, searches DeepEval's evaluator catalog (the new
+`deepeval.semantic_layer` built from each metric's `evaluator_info`), runs the evaluators it picks,
+then returns a 0–1 verdict. One class handles single-turn `LLMTestCase`, traced agent runs
+(`requires_trace=True`) and `ConversationalTestCase`. Not exported from `deepeval.metrics`:
+
+```python
+from deepeval.metrics.agent_judge import AgentJudge
+
+judge = AgentJudge(
+    name="Retrieval sufficiency",
+    prompt="Evaluate whether the retrieved context was enough to answer correctly.",
+    model="gpt-4.1",       # each step = one structured-output call; any DeepEvalBaseLLM works
+    max_steps=10,          # last step is forced to a verdict
+    threshold=0.7,
+)
+assert_test(test_case, [judge])
+print(judge.verbose_logs)  # the judge's thoughts, tool calls and sub-evaluator results
+```
+
+When to use / not (from its own `evaluator_info`):
+- ✅ Exploratory evals, triaging a new failure mode, or long traces where you can state *what* to
+  check but not *which* metric — then read `verbose_logs` and **promote the evaluators it chose to
+  explicit metrics** in the suite.
+- ❌ Not a CI gate when you already know the metric (faithfulness, task_completion): it's an LLM
+  agent choosing its own checks per run, so it costs up to `max_steps` judge calls *plus* the
+  sub-evaluators' calls and is **less repeatable** than a fixed metric. For exact criteria use
+  `GEval` / `ConversationalGEval`. If you do gate on it, mark the test case `flaky=True` and run
+  multi-trial (see `skills/agent-eval-multi-trial`).
+
+Source: https://pypi.org/project/deepeval/4.3.7/ (`deepeval/metrics/agent_judge/agent_judge.py`)
+
 ## Arena Evaluation (`ArenaGEval`) — Pairwise Prompt/Model Comparison
 
 Standard metrics score one output in isolation. `ArenaGEval` instead picks a **winner** between
@@ -1000,6 +1107,7 @@ release gate, since that mode has zero fallback if Jev errors.
 
 ## Sources
 
+- https://pypi.org/project/deepeval/4.3.7/ (granular voice detectors, `DEEPEVAL_VOICE_EVAL_MODE`, `ConversationalTestCase.audio`, `AgentJudge` — wheel diff vs 4.3.6)
 - https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd
 - https://deepeval.com/guides/guides-regression-testing-in-cicd
 - https://deepeval.com/docs/metrics-introduction

@@ -5,6 +5,14 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-02 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): AI chatbot/LLM testing (**DeepEval 4.3.7 NEW**, published 2026-12-01 with no GitHub release notes — verified by diffing the 4.3.6 vs 4.3.7 wheels; Promptfoo 0.126.0, DeepTeam 1.0.10, Ragas 0.4.4 unchanged; Dec 2026 search returned only undated DeepEval voice docs), Playwright/web E2E (**npm `@playwright/test` 1.65.2 NEW**, published 2026-12-01 — no release notes, verified by diffing `playwright-core` 1.65.1 vs 1.65.2 tarballs; `@playwright/mcp` 0.0.86, axe-core 4.14.1 unchanged), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty).
+
+- UPDATED: skills/deepeval-llm-cicd — new "Granular Voice Detectors, Hybrid Voice Mode & Call Recordings (v4.3.7)" section: 25 single-defect voice metrics (audio defects / level / prosody / timing / responsiveness) with defaults, gate-on-detectors-not-composites advice, raise-the-0.5-default-threshold warning, `ConversationalTestCase(audio=..., agent_channel=...)` replacing deprecated `call_recording_path`, new `DEEPEVAL_VOICE_EVAL_MODE` (deterministic|hybrid, precedence, silent-ignore of invalid env value, hybrid-only metrics), `AudioIntegrityMetric` now 5 checks, `evaluator_info` on every metric; plus new "AgentJudge — Agent-as-a-Judge" section (prompt-driven tool-using judge over the new semantic_layer catalog, `max_steps`, `verbose_logs`, when not to gate CI on it) — https://pypi.org/project/deepeval/4.3.7/
+- UPDATED: skills/playwright-1.65-new-apis — new "1.65.2 patch" note: no browser roll; only change is bundled cross-spawn 7.0.6 → 7.1.0, used solely by the MCP SDK stdio client transport; Windows cmd.exe arguments now escaped safely (`%` no longer expands) and line breaks in args throw `TypeError` — https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.2.tgz, https://github.com/moxystudio/node-cross-spawn/blob/master/CHANGELOG.md
+- SKIPPED Maestro — no new release or Unreleased entries since 2.13.0 (already encoded 2026-11-28).
+
 ## 2026-12-01 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): Playwright/web E2E (npm `@playwright/test` latest 1.65.1 already encoded, next 1.66.0-alpha-2026-11-30 only; `@playwright/mcp` 0.0.86, axe-core 4.14.1 unchanged), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty; Dec 2026 search returned only general 2026 guides), AI chatbot/LLM testing (Promptfoo 0.126.0, DeepEval 4.3.6, DeepTeam 1.0.10, Ragas 0.4.4 unchanged; Dec 2026 agent-eval search returned only older surveys already covered), QA test design (oracle-adequacy research search surfaced the oracle-gap line of work — not encoded anywhere in the repo; arxiv.org and eprints.whiterose.ac.uk unreachable from sandbox, so figures taken from search-indexed abstracts).

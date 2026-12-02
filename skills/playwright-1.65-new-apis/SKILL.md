@@ -9,13 +9,29 @@ description: >-
   `params` appended, blob reporter cleans dir). Use when upgrading to 1.65 or triaging CI failures
   right after the upgrade. Triggers on: "playwright 1.65", "bunx --bun playwright", "onlyFailures",
   "failures reporter", "-exclusive- lock", "pass-with-no-tests", "No tests found shard",
-  "useDefineForClassFields", "PLAYWRIGHT_TRANSFORM_CACHE_DIR", "playwright 1.65.1", "Chromium 159".
+  "useDefineForClassFields", "PLAYWRIGHT_TRANSFORM_CACHE_DIR", "playwright 1.65.1", "Chromium 159",
+  "playwright 1.65.2", "cross-spawn 7.1.0", "cannot contain line breaks when executed through cmd.exe".
 ---
 
 # Playwright 1.65 New APIs
 
 Released 2026-11-05 (Chromium 158, Firefox 159, WebKit 27.2; also tested on Chrome 157 / Edge 156).
 Node.js 20 is no longer tested; Docker images ship Node.js 26. Read the breaking changes first.
+
+## 1.65.2 patch (2026-12-01) — cross-spawn 7.1.0 (Windows cmd.exe escaping)
+
+No release notes published yet; verified by diffing the `playwright-core` 1.65.1 vs 1.65.2 tarballs.
+`browsers.json` is unchanged (no browser roll, no re-install or screenshot re-baseline needed). The
+only code change is the bundled **cross-spawn 7.0.6 → 7.1.0** in `lib/utilsBundle.js`, which
+Playwright uses only inside the bundled MCP SDK's **stdio client transport** (spawning a stdio MCP
+server process) — not for `webServer`, browser launch or workers. Effect is **Windows-only**, when the
+command runs through `cmd.exe` (e.g. `.cmd`/`.bat` shims like `npx.cmd`):
+- Arguments are now escaped safely (`%` no longer expands env vars, quoting/backslashes fixed) —
+  closes an argument-injection path through `cmd.exe` metacharacters.
+- An argument containing a line break (`\r`/`\n`) now **throws `TypeError`** ("cannot contain line
+  breaks when executed through cmd.exe") instead of being passed. If a stdio MCP server config passes
+  a multi-line prompt/JSON as an argv value on Windows, pass it via env var or a file instead.
+- Upgrade recommended for Windows CI/dev boxes; no change on Linux/macOS.
 
 ## 1.65.1 patch (2026-11-13) — Chromium 159 roll
 
@@ -88,4 +104,6 @@ console output missing from trace/UI mode. Keep CI on Node unless you have a rea
 ## Sources
 - https://github.com/microsoft/playwright/blob/main/docs/src/release-notes-js.md (Version 1.65)
 - https://registry.npmjs.org/@playwright/test (1.65.0 published 2026-11-05; 1.65.1 published 2026-11-13)
+- https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.2.tgz (`lib/utilsBundle.js` + `utilsBundle.js.LICENSE` diff vs 1.65.1; 1.65.2 published 2026-12-01)
+- https://github.com/moxystudio/node-cross-spawn/blob/master/CHANGELOG.md (7.1.0: escape commands and arguments safely through cmd.exe)
 - https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.1.tgz (`browsers.json` diff vs 1.65.0)
