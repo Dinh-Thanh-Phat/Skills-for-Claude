@@ -5,6 +5,13 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-03 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): AI chatbot/LLM testing (**Promptfoo 0.127.0 NEW**, published 2026-12-02; DeepEval 4.3.7 already encoded yesterday; DeepTeam 1.0.10, Ragas 0.4.4 unchanged; web search on AIUC-1 returned only background/vendor articles, latest dated Jul 2026), QA test design (Dec 2026 flaky-test quarantine search returned only evergreen handbook/vendor guidance — GitLab, Trunk, Mergify, Gradle — already covered by flaky-test-prevention), Playwright/web E2E (npm `@playwright/test` latest 1.65.2 already encoded, next 1.66.0-alpha-2026-12-02 only; `@playwright/mcp` 0.0.86, axe-core 4.14.1 unchanged), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty).
+
+- UPDATED: skills/llm-red-teaming — new "Promptfoo 0.127.0 (2026-12-02)" section: breaking Node floor `^22.22.2 || ^24.15.0 || >=26` + FTP-hosted PAC rejected; new `aiuc:1` red-team preset (control→plugin table A009/B001/C010/D004/E018/F001/F002, preset adds no strategies, not a certification, E018 + D004 tool execution untested, B001 needs remote generation and can exit 0 with zero tests → use `--strict` in CI, `indirectInjectionVar` required, cheap D004 smoke command); result-affecting fixes (resume preserves CLI vars, HTTP body-less requests, WebSocket transient close codes retried → `maxRetries: 0` when testing reconnect behaviour) — https://raw.githubusercontent.com/promptfoo/promptfoo/main/CHANGELOG.md, https://raw.githubusercontent.com/promptfoo/promptfoo/main/site/docs/red-team/configuration.md, https://raw.githubusercontent.com/promptfoo/promptfoo/main/src/redteam/constants/frameworks.ts
+- SKIPPED QA test design, Playwright, Maestro — nothing new and verifiable.
+
 ## 2026-12-02 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): AI chatbot/LLM testing (**DeepEval 4.3.7 NEW**, published 2026-12-01 with no GitHub release notes — verified by diffing the 4.3.6 vs 4.3.7 wheels; Promptfoo 0.126.0, DeepTeam 1.0.10, Ragas 0.4.4 unchanged; Dec 2026 search returned only undated DeepEval voice docs), Playwright/web E2E (**npm `@playwright/test` 1.65.2 NEW**, published 2026-12-01 — no release notes, verified by diffing `playwright-core` 1.65.1 vs 1.65.2 tarballs; `@playwright/mcp` 0.0.86, axe-core 4.14.1 unchanged), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty).

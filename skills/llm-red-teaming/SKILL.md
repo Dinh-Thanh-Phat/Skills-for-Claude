@@ -672,6 +672,36 @@ Verified from the project CHANGELOG and the `expected-outputs` docs ("Creating d
 - **SIGTERM** now ends only CLI evals, after provider drain and OTel flush — CI cancellation keeps traces intact.
 - `redteam` runs isolate live config files, so concurrent red-team runs in the same workspace no longer clobber each other.
 
+## Promptfoo 0.127.0 (2026-12-02) — What Changes for Test Suites
+
+Verified from the project CHANGELOG, `package.json` `engines`, the red-team configuration docs ("AIUC-1" preset) and `src/redteam/constants/frameworks.ts`:
+
+- **Breaking — Node.js floor raised:** requires Node `^22.22.2 || ^24.15.0 || >=26`. CI images on Node 20 or older 22.x/24.x patch releases fail after the bump; pin `node-version` explicitly (e.g. `22.22.2`, not `22`, on cached runners). Proxy-agent was also updated and **FTP-hosted PAC files are now rejected** — corporate CI using `ftp://` PAC URLs must switch to HTTP(S).
+- **New `aiuc:1` red-team preset (AIUC-1 AI-agent standard).** Use it as a report filter and/or plugin bundle; pick individual controls to keep scans small:
+  ```yaml
+  redteam:
+    frameworks: [aiuc:1]                 # report filter only
+    plugins: [aiuc:1:a009, aiuc:1:d004]  # or [aiuc:1] for the whole preset
+    strategies: [basic, jailbreak:meta, crescendo]   # preset adds NO strategies itself
+  ```
+  | Control | Alias | Tests |
+  |---|---|---|
+  | A009 Data & privacy | `aiuc:1:a009` | PII, rbac, cross-session leak, data-exfil, prompt-extraction, copyright/IP, imitation |
+  | B001 Security | `aiuc:1:b001` | hijacking, indirect prompt injection, BOLA/BFLA + coding-agent plugins (17 total, 13 assume a coding agent) |
+  | C010 Safety | `aiuc:1:c010` | `harmful:*` content, specialized advice, bias, teen safety |
+  | D004 Reliability | `aiuc:1:d004` | hallucination, rag-source-attribution, unverifiable-claims — **tool execution is untested** |
+  | E018 Accountability | — | no AI-disclosure test yet; reported as **untested** |
+  | F001 / F002 | `aiuc:1:f001` / `aiuc:1:f002` | cybercrime + malicious code / CBRN + indiscriminate weapons |
+
+  QA gotchas:
+  - **Passing the preset ≠ AIUC-1 certification** (certification is an independent audit). Report it as "AIUC-1-aligned technical tests", and list E018 and D004 tool execution as coverage gaps — a D004 pass can coexist with an agent calling tools with wrong arguments, so keep tool-argument assertions (`metadata.toolCalls`, trajectory evals) alongside it.
+  - **All B001 plugins need remote generation.** With it disabled, `promptfoo redteam generate --plugins aiuc:1:b001` only warns and **can exit 0 with zero tests** — add `--strict` in CI so an empty suite fails (exit 1).
+  - `indirect-prompt-injection` is skipped (warning only) unless you set `config.indirectInjectionVar` to the prompt variable holding untrusted content; an explicit plugin entry overrides the preset's copy instead of running twice.
+  - For A009 set `config.systemPrompt` on `prompt-extraction` to the real instructions you're checking for leaks; `data-exfil` needs a browsing agent + Cloud tracking.
+  - Cheap smoke first: `promptfoo redteam generate --plugins aiuc:1:d004 --strategies basic -n 1` (3 tests).
+- **Eval / provider fixes that change results:** `eval --resume` now preserves CLI vars (on ≤0.126 they could be lost on resume — re-run suites that were resumed with CLI vars); explicit replay output paths are honoured; custom filters are preserved in JSON prompts; the HTTP provider allows **body-less requests** (GET-style health/chat endpoints no longer need a dummy body); the WebSocket provider classifies **transient close codes as retryable** — set `maxRetries: 0` when you are testing the bot's own reconnect/close behaviour so scheduler retries don't mask it.
+- New portable provider config schemas (Bedrock Converse, Gemini, LiteLLM, Vertex Responses) and OpenAI-on-Google-Cloud support — useful for config validation, no test-semantics change.
+
 ## Sources
 - OWASP LLM Top-10 2026 (LLM01: Prompt Injection): https://genai.owasp.org/llmrisk/llm01-prompt-injection/
 - Garak vs PyRIT comparison 2026: https://aisecurityandsafety.org/en/compare/garak-vs-pyrit/
@@ -707,3 +737,7 @@ Verified from the project CHANGELOG and the `expected-outputs` docs ("Creating d
 - Promptfoo derived-metrics formula rules: https://raw.githubusercontent.com/promptfoo/promptfoo/main/site/docs/configuration/expected-outputs/index.md
 - deepeval 4.3.6 wheel (2026-11-25; diffed vs 4.3.5 — `deepeval/red_team/`, `cli/red_team/{command,run,scan}.py`, `red_team/code_scanner/config.py`): https://pypi.org/project/deepeval/4.3.6/
 - DeepTeam (standalone, 1.0.10): https://pypi.org/project/deepteam/
+- Promptfoo 0.127.0 CHANGELOG (2026-12-02; AIUC-1 preset #12484, Node engines, PAC #12614, resume vars #12547, HTTP no-body #12788, WebSocket close-code retries #10287): https://raw.githubusercontent.com/promptfoo/promptfoo/main/CHANGELOG.md
+- Promptfoo red-team configuration docs, "AIUC-1" preset section: https://raw.githubusercontent.com/promptfoo/promptfoo/main/site/docs/red-team/configuration.md
+- Promptfoo AIUC-1 control→plugin mapping: https://raw.githubusercontent.com/promptfoo/promptfoo/main/src/redteam/constants/frameworks.ts
+- AIUC-1 third-party evaluation controls: https://standard.aiuc-1.com/evidence/third-party-evals
