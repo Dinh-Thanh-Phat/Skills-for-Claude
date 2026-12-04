@@ -554,6 +554,14 @@ See [references/ci-cd.md](references/ci-cd.md) for full GitHub Actions and GitLa
     maestro test --format junit --output test-results.xml flows/
 ```
 
+### Bitrise (official `maestro-test` Step, Nov 2026)
+
+Bitrise has an official Maestro Test Step (Test Reports with per-flow screenshots/videos, tag
+filters, flaky reattempts, quarantine, tag-based sharding). Key traps: exactly one booted device
+per VM, `.aab` must be converted to a universal APK, default CLI pin lags (2.11.0) — set
+`maestro_version`, and a flow that passes on reattempt is reported flaky **without failing the
+Step**. Full example + gotcha table in [references/ci-cd.md](references/ci-cd.md#bitrise--official-maestro-test-step-nov-2026).
+
 ### JUnit/HTML Reports Linked Back to Maestro Cloud (CLI 2.8.0)
 
 Local `maestro test --format junit`/HTML reports for a run uploaded to Maestro Cloud now carry
@@ -908,3 +916,4 @@ simulators at the same time.
 - https://raw.githubusercontent.com/mobile-dev-inc/Maestro/main/CHANGELOG.md (Unreleased section, checked 2026-11-26) — `check-syntax` multi-file/`--format json`/exit codes 0-1-2 and breaking stdout/summary/referenced-file changes
 - https://raw.githubusercontent.com/mobile-dev-inc/Maestro/main/CHANGELOG.md (Unreleased section, checked 2026-11-27) — restored new-version notice via GitHub releases + `MAESTRO_DISABLE_UPDATE_CHECK`; Android `maestro record` video truncation fix
 - https://raw.githubusercontent.com/mobile-dev-inc/Maestro/main/CHANGELOG.md (2.13.0 section, checked 2026-11-28) — iOS >60-level hierarchy, iOS 26+ photo pickers, notifications-alert auto-tap timing, iOS 27 `clearState` associated-domains re-verify (+~5 s), Xcode 27.1 runner → iOS 15.0, `maestro record` folder creation, `maestro cloud` warnings, log4j 2.25.5
+- https://github.com/bitrise-steplib/bitrise-step-maestro-test (README + step.yml, tags to 1.2.0, checked 2026-12-04) and https://bitrise.io/changelog/new-maestro-test-step/26570 — official Bitrise Maestro Test Step: inputs, flaky reattempts, quarantine, sharding, one-device constraint

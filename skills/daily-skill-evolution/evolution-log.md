@@ -5,6 +5,13 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-04 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty; Dec 2026 search surfaced **Bitrise's official Maestro Test Step (Nov 17, 2026) — NEW to this repo**, verified against the step's own README/step.yml), Playwright/web E2E (npm `@playwright/test` latest 1.65.2 already encoded, next 1.66.0-alpha-2026-12-03 only; `@playwright/mcp` 0.0.86, axe-core 4.14.1 unchanged; Dec 2026 search returned only evergreen best-practice guides), QA test design (Dec 2026 search returned only evergreen vendor guides on EP/BVA/decision tables — already covered). LLM pinned sources checked: Promptfoo 0.127.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4 unchanged.
+
+- UPDATED: skills/maestro-mobile — new "Bitrise (official `maestro-test` Step)" pointer in CI/CD section + full section in references/ci-cd.md: Android/iOS workflow example, tag filters, Pipeline tag-based sharding via `shard$BITRISE_IO_PARALLEL_INDEX`, gotcha table (exactly one booted device, `.aab` → universal APK, default CLI pin 2.11.0 lags 2.13.0, flaky-on-reattempt doesn't fail the Step, reruns need ≥2.6.0 and are disabled by `executionOrder`, quarantine needs ≥2.9.0 and is keyed `<platform>:<flow path>`, only `MAESTRO_`-prefixed env vars reach flows), JUnit output contains every attempt — https://github.com/bitrise-steplib/bitrise-step-maestro-test, https://bitrise.io/changelog/new-maestro-test-step/26570
+- SKIPPED Playwright, QA test design, LLM testing — nothing new and verifiable.
+
 ## 2026-12-03 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): AI chatbot/LLM testing (**Promptfoo 0.127.0 NEW**, published 2026-12-02; DeepEval 4.3.7 already encoded yesterday; DeepTeam 1.0.10, Ragas 0.4.4 unchanged; web search on AIUC-1 returned only background/vendor articles, latest dated Jul 2026), QA test design (Dec 2026 flaky-test quarantine search returned only evergreen handbook/vendor guidance — GitLab, Trunk, Mergify, Gradle — already covered by flaky-test-prevention), Playwright/web E2E (npm `@playwright/test` latest 1.65.2 already encoded, next 1.66.0-alpha-2026-12-02 only; `@playwright/mcp` 0.0.86, axe-core 4.14.1 unchanged), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty).
