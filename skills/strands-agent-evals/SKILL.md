@@ -8,7 +8,7 @@ description: >-
   testing a Strands-framework agent's resilience to tool failures or scoring its multi-turn
   trajectory. Distinct from the framework-agnostic ai-chaos-testing (prompt/context-level
   behavioral chaos) and llm-agent-trajectory-eval (LangChain agentevals). Triggers on: "strands
-  agents evals", "strands-agents-evals", "ChaosPlugin", "ChaosExperiment", "strands chaos
+  agents evals", "strands-agents-evals", "ContextUtilizationEvaluator", "context utilization", "ChaosPlugin", "ChaosExperiment", "strands chaos
   testing", "strands trace evaluator", "ExperimentGenerator strands".
 ---
 
@@ -122,6 +122,65 @@ Generated experiments serialize to JSON — commit them for reproducible CI gate
 regenerating on every run (regeneration reintroduces LLM non-determinism into what should be a
 fixed regression suite).
 
+## 4. Context Utilization — How Much of What the Agent Read Did It Use? (v1.13.2, experimental)
+
+New in `strands-agents-evals` **1.13.2** (2026-11-30; absent from 1.13.1). Session-level LLM-judge
+metric for retrieval/tool-heavy agents: every successful tool call's output is split into ~300-token
+chunks tagged `S<source>.<piece>`; one judge call **per turn** returns the ids of chunks the agent
+actually *used* (fact in the answer, led to a later step, or relied on by a later turn — topical
+relevance alone does not count). Score = `useful_tokens / gathered_tokens`. Lives under
+`strands_evals.experimental` — names/behaviour may change in any release, so pin the version.
+
+```python
+from strands_evals import Experiment
+from strands_evals.experimental import ContextUtilizationEvaluator, ContextUtilizationReport
+
+evaluator = ContextUtilizationEvaluator(
+    measured_tools=["search_docs", "read_file"],  # default None = every tool, incl. write/edit confirmations
+    chunk_size_tokens=300,          # chars/4 estimate; smaller = finer but more judge decisions
+    pass_threshold=None,            # default: report-only, every scored row passes
+    max_judge_input_tokens=900_000, # turns estimated above this → not-applicable before any judge call
+)
+report = Experiment(
+    cases=test_cases,
+    evaluators=[evaluator],
+    report_cls=ContextUtilizationReport,   # token-weighted rollups
+).run_evaluations(user_task_function)      # task must return {"trajectory": session} (see §2)
+
+report.utilization()   # total useful / total gathered tokens across cases
+report.per_tool()      # {tool: calls, gathered/repeat/useful_tokens, utilization, share_of_useful}
+# The CLI writes the base report class — reload to roll up:
+# ContextUtilizationReport.from_file("report.json").utilization()
+```
+
+How to read it (from the evaluator's own docstring — these are the traps):
+
+| Gotcha | What to do |
+|---|---|
+| `overall_score` = **mean of per-case scores** (2/2 tokens weighs the same as 291/11,562) | Use `report.utilization()` for a token-weighted number |
+| Whole chunks are credited → score **overstates** the share of text actually used; bigger chunks, bigger gap | Compare only runs with the same `chunk_size_tokens` (rollups raise `ValueError` on mixed sizes) |
+| Only **exact** repeats (whitespace-insensitive) land in `repeat_tokens`; re-reading a file from a different line doesn't | Treat `repeat_tokens` as a lower bound on redundant reads |
+| Sub-agent tools count twice (its own tool output + the summarised tool result) | Exclude the delegating tool via `measured_tools` |
+| `assistant_replies == 0` (no text between tool calls) → judge has less to go on | Score is a lower bound for that session |
+| Non-empty `metadata["dropped_ids"]` | Judge returned ids that match no chunk — a low score may be the judge's fault, not the agent's |
+| No `Session` trajectory → `not_applicable`, `test_pass=False`, counted as 0 | Fix the task function; this is a harness bug, not a low score |
+| Turn too big for the judge → `could_not_evaluate = "judge_context_window_exceeded"`, `test_pass=False`, left out of `overall_score` | Lower `max_judge_input_tokens` to fail fast and cheap, or use a bigger-context judge |
+| `evaluate_async` runs up to `max_concurrent_judge_calls=8` turns at once **per case** — multiplies with `Experiment.run_evaluations_async(max_workers=...)` | Lower it if the judge is throttled (throttled turns retry alone, 6 attempts, jittered) |
+
+No universal threshold exists (depends on which tools are measured) — start report-only, track the
+trend per tool, then set `pass_threshold` from your own baseline. Use `per_tool()` to find the tool
+that floods context with unused output (low `utilization`, low `share_of_useful`) — usually the
+fix is a narrower search/read tool, not a prompt change.
+
+### Judge tool-call guard (all judges, v1.13.2)
+
+Every LLM-judge evaluator now runs with `JudgeToolGuard`: a judge that tries to call a tool from
+the session it's reading gets a refusal message, and after **3** model turns with refused calls in
+one invocation the evaluation raises `JudgeToolCallError` (wrapped in Strands'
+`EventLoopException`) instead of looping on "tool not found" forever. If CI evaluations that used
+to hang now error out with this, the judge model is the problem — try a stronger judge or a
+stricter `system_prompt`, don't retry blindly. 1.13.x requires `strands-agents>=1.67.0`.
+
 ## CI Usage
 
 ```bash
@@ -140,8 +199,10 @@ strands-evals run experiments/customer_service.json \
 | Is the agent's tool-call *sequence* correct (LangChain agent)? | `llm-agent-trajectory-eval` |
 | Is a Strands agent's trace/trajectory helpful and well-ordered? | `strands-agent-evals` (trace eval) |
 | Need to bootstrap an initial test suite with no cases written yet? | `strands-agent-evals` (`ExperimentGenerator`) |
+| How much of what the agent retrieved/read did it actually use? | `strands-agent-evals` (context utilization) |
 
 ## Sources
 - https://github.com/strands-agents/evals
 - https://raw.githubusercontent.com/strands-agents/evals/main/README.md
+- https://pypi.org/project/strands-agents-evals/1.13.2/ (§4 verified from the 1.13.2 wheel source: `strands_evals/experimental/context_utilization_evaluator.py`, `strands_evals/evaluators/_judge_tools.py`)
 - https://techwithibrahim.medium.com/top-7-ai-agent-evaluation-frameworks-to-know-in-2026-786828662571
