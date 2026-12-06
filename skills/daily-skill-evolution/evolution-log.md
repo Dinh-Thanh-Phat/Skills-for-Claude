@@ -5,6 +5,12 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-06 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): Playwright/web E2E (npm `@playwright/test` latest 1.65.2 already encoded, next 1.66.0-alpha-2026-12-05 only; `@playwright/mcp` 0.0.86, axe-core 4.14.1 unchanged; Dec 2026 search returned only older release-note pages), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty; Dec 2026 search returned only general guides), QA test design (LLM-generated test-oracle quality search surfaced 2026 papers — Bodicoat/Jahangirova/Terragni arXiv 2601.05542, Banik et al. arXiv 2606.18168, TU Delft theses — finding that LLM assertions often encode actual (buggy) rather than expected behaviour; arxiv.org and homes.cs.washington.edu unreachable from sandbox, only search snippets available). LLM pinned sources checked: Promptfoo 0.127.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 unchanged.
+
+- No changes — nothing new and verifiable. SKIPPED "LLM-generated oracles encode current behaviour" finding: not yet covered in the repo (candidate for a future `llm-generated-test-oracle-review` skill or a section in mutation-testing-stryker), but only secondary search snippets were reachable; revisit when full texts can be fetched — https://arxiv.org/abs/2601.05542v1, https://arxiv.org/html/2606.18168v1, https://repository.tudelft.nl/record/uuid:f3877914-bd2e-4007-945b-c0db271d27c8
+
 ## 2026-12-05 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): AI chatbot/LLM testing (Promptfoo 0.127.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4 unchanged; Dec 2026 agent-eval search returned only older surveys/roundups, but it prompted a version check of the repo's `strands-agent-evals` skill — written July 2026 against ~1.0.x while PyPI is now at **`strands-agents-evals` 1.13.2 (2026-11-30)**; GitHub API and strandsagents.com unreachable from sandbox, so verified by diffing the 1.13.0/1.13.1/1.13.2 wheels), QA test design (Dec 2026 flaky-test search returned only older academic surveys — already covered by flaky-test-prevention, test-rerun-discipline), Playwright/web E2E (npm `@playwright/test` latest 1.65.2 already encoded, next 1.66.0-alpha-2026-12-03 only; `@playwright/mcp` 0.0.86, axe-core 4.14.1 unchanged), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty).
