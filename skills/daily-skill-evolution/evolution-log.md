@@ -5,6 +5,12 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-07 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): AI chatbot/LLM testing (Promptfoo 0.127.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 unchanged; Dec 2026 chatbot-eval search returned only mid-2026 vendor roundups/launches — Talkative, Testlio; OWASP agentic/LLM 2026 search surfaced nothing newer than material already encoded in llm-red-teaming — ASI01–ASI10 and LLM Top 10 2026 tables; genai.owasp.org blocked by sandbox proxy), QA test design (follow-up on yesterday's deferred LLM-generated-oracle finding — search surfaced one more 2026 paper, Ma & Eisty arXiv 2607.10277 "From Business Requirements to Test Assertions", reporting generated oracles align more with requirements than with the SUT; arxiv.org still unreachable via curl and WebFetch was rate-limited, so still snippet-only). Playwright (`@playwright/test` 1.65.2, next 1.66.0-alpha-2026-12-06 only; `@playwright/mcp` 0.0.86; axe-core 4.14.1) and Maestro (CHANGELOG 2.13.0 latest, Unreleased empty) re-checked — unchanged.
+
+- No changes — nothing new and verifiable. SKIPPED LLM-generated test-oracle review skill again (now 3 candidate papers: https://arxiv.org/abs/2601.05542v1, https://arxiv.org/abs/2607.10277, https://homes.cs.washington.edu/~mernst/pubs/neurosymbolic-oracles-ase2025.pdf) — full texts unreachable from sandbox; revisit when they can be fetched.
+
 ## 2026-12-06 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): Playwright/web E2E (npm `@playwright/test` latest 1.65.2 already encoded, next 1.66.0-alpha-2026-12-05 only; `@playwright/mcp` 0.0.86, axe-core 4.14.1 unchanged; Dec 2026 search returned only older release-note pages), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty; Dec 2026 search returned only general guides), QA test design (LLM-generated test-oracle quality search surfaced 2026 papers — Bodicoat/Jahangirova/Terragni arXiv 2601.05542, Banik et al. arXiv 2606.18168, TU Delft theses — finding that LLM assertions often encode actual (buggy) rather than expected behaviour; arxiv.org and homes.cs.washington.edu unreachable from sandbox, only search snippets available). LLM pinned sources checked: Promptfoo 0.127.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 unchanged.
