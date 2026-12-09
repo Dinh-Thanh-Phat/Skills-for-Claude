@@ -8,7 +8,7 @@ description: >-
   testing a Strands-framework agent's resilience to tool failures or scoring its multi-turn
   trajectory. Distinct from the framework-agnostic ai-chaos-testing (prompt/context-level
   behavioral chaos) and llm-agent-trajectory-eval (LangChain agentevals). Triggers on: "strands
-  agents evals", "strands-agents-evals", "ContextUtilizationEvaluator", "context utilization", "ChaosPlugin", "ChaosExperiment", "strands chaos
+  agents evals", "strands-agents-evals", "ContextUtilizationEvaluator", "context utilization", "SkillSelectionAccuracyEvaluator", "SkillInstructionFollowingEvaluator", "SkillInvoked", "evaluate agent skill", "skill routing eval", "ChaosPlugin", "ChaosExperiment", "strands chaos
   testing", "strands trace evaluator", "ExperimentGenerator strands".
 ---
 
@@ -181,6 +181,73 @@ one invocation the evaluation raises `JudgeToolCallError` (wrapped in Strands'
 to hang now error out with this, the judge model is the problem — try a stronger judge or a
 stricter `system_prompt`, don't retry blindly. 1.13.x requires `strands-agents>=1.67.0`.
 
+## 5. Evaluating Agent Skills (SKILL.md) — Did It Load the Right Skill, and Follow It?
+
+Three evaluators (in `strands_evals.evaluators`, verified in 1.13.2) score *skill-equipped* agents —
+including agents that load `SKILL.md` files like this repo's. They split the question in two:
+**selection** (was loading that skill the right call?) and **adherence** (did the agent then do
+what the skill prescribes?). Keep them separate — a low end-to-end score with a skill attached
+usually means the skill never loaded, not that its body is bad.
+
+| Evaluator | Kind | Rows | Pass rule |
+|---|---|---|---|
+| `SkillInvoked("name")` | deterministic | 1 per case | skill loaded successfully at least once |
+| `SkillSelectionAccuracyEvaluator()` | LLM judge, binary Yes/No | 1 per invoked skill | Yes |
+| `SkillInstructionFollowingEvaluator()` | LLM judge, 5-point | 1 per invoked skill | ≥ "Mostly Followed" (0.75) — stricter than the 0.5 bar of open-ended judges |
+
+```python
+from strands_evals import Case, Experiment
+from strands_evals.evaluators import (
+    SkillInvoked, SkillSelectionAccuracyEvaluator, SkillInstructionFollowingEvaluator,
+)
+
+cases = [
+    # positive: must route to the skill
+    Case(name="pdf-extract", input="Pull the tables out of invoice.pdf"),
+    # negative: a skill is on offer but none should load (see gotcha 2)
+    Case(name="smalltalk", input="What's the capital of France?"),
+]
+experiment = Experiment(cases=cases, evaluators=[
+    SkillInvoked("pdf-processing"),            # cheap routing gate for positive cases
+    SkillSelectionAccuracyEvaluator(),          # judge: was each load appropriate?
+    SkillInstructionFollowingEvaluator(),       # judge: per-step covered/partial/skipped
+])
+report = experiment.run_evaluations(user_task_function)  # task returns {"output", "trajectory": Session}
+```
+
+**How loads are detected** (trajectory must be a `Session`, see §2): a call to the harness's
+reserved skill tool — `skills` (Strands AgentSkills plugin), `Skill` (Claude Code / Claude Agent
+SDK), `load_skill` (OpenAI Agents SDK, Google ADK), `activate_skill` (Gemini CLI), `invoke_skill`
+(OpenHands) — **or** a file-read / shell read (`cat`, `sed`, `head`, …) of a `*SKILL.md` path
+(Codex style). Writes and in-place edits of a `SKILL.md` (`> SKILL.md`, `sed -i`) are deliberately
+*not* counted as loads. For Claude Code the body is recovered from the injected
+"Base directory for this skill:" user message, not the tool result.
+
+### Gotchas
+
+1. **Refused loads.** `SkillInvoked` counts only *successful* loads — a misspelled name or an
+   unmounted skill fails it, and the `reason` quotes the harness error so you can tell which. The
+   selection judge still grades a refused load on the *choice*; the adherence judge marks it
+   not-applicable ("no instructions were received").
+2. **"Correctly declined" is NOT scored.** A run that loads nothing gets a single not-applicable
+   row (dropped from the mean, `test_pass=True`) from both judges. For negative cases, assert
+   absence yourself — e.g. invert `SkillInvoked` in your own check — otherwise false-trigger-free
+   behaviour is invisible in the report.
+3. **Catalog often missing.** The selection judge reads the offered skills from an
+   `<available_skills>` block or an `### Available skills` markdown list in the system prompt.
+   Claude Code and the Claude Agent SDK never emit one, so the judge sees
+   "(not recorded by this harness)" and judges the pick with less context — expect noisier
+   verdicts there; include the alternatives in the case `input`/metadata if selection between
+   near-duplicate skills matters.
+4. **Reference-only skills.** If the judge finds no prescriptive steps in the body (pure reference
+   material), adherence is not-applicable, not a pass. Frontmatter and the harness-appended
+   `Location:/Allowed tools:/Available resources:` block are stripped before judging.
+5. **Fix order when selection fails:** the router only sees the frontmatter `name` +
+   `description`, so overlapping/vague descriptions are the usual cause — sharpen "Use when… /
+   Triggers on:" before touching the body.
+6. **Missing trajectory** (`trajectory=None`) yields `test_pass=False` not-applicable rows — a
+   broken capture shows up as a failure, not a silent pass.
+
 ## CI Usage
 
 ```bash
@@ -200,9 +267,13 @@ strands-evals run experiments/customer_service.json \
 | Is a Strands agent's trace/trajectory helpful and well-ordered? | `strands-agent-evals` (trace eval) |
 | Need to bootstrap an initial test suite with no cases written yet? | `strands-agent-evals` (`ExperimentGenerator`) |
 | How much of what the agent retrieved/read did it actually use? | `strands-agent-evals` (context utilization) |
+| Did the agent load the right SKILL.md, and follow its steps? | `strands-agent-evals` (skill evaluators) |
 
 ## Sources
 - https://github.com/strands-agents/evals
 - https://raw.githubusercontent.com/strands-agents/evals/main/README.md
 - https://pypi.org/project/strands-agents-evals/1.13.2/ (§4 verified from the 1.13.2 wheel source: `strands_evals/experimental/context_utilization_evaluator.py`, `strands_evals/evaluators/_judge_tools.py`)
+- https://pypi.org/project/strands-agents-evals/1.13.2/ (§5 verified from the 1.13.2 wheel source: `evaluators/deterministic/skill_invoked.py`, `evaluators/skill_selection_accuracy_evaluator.py`, `evaluators/skill_instruction_following_evaluator.py`, `extractors/skills/_patterns.py`)
+- https://aws.amazon.com/blogs/machine-learning/evaluate-skill-equipped-agents-with-strands-evals-and-amazon-bedrock-agentcore/ and https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/skill-evaluators.html (search-snippet corroboration only — hosts blocked from sandbox)
+- https://langfuse.com/blog/2026-12-01-how-to-evaluate-an-agent-skill (Dec 1 2026; routing-eval dataset design, search snippet only)
 - https://techwithibrahim.medium.com/top-7-ai-agent-evaluation-frameworks-to-know-in-2026-786828662571
