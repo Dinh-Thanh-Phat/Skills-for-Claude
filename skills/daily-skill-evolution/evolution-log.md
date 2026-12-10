@@ -5,6 +5,12 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-10 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): Playwright/web E2E (npm `@playwright/test` latest 1.65.2 already encoded, next 1.66.0-alpha-2026-12-09 and a 1.66.0 beta-pending tag only — no stable 1.66 yet; `@playwright/mcp` 0.0.86, axe-core 4.14.1 unchanged; Dec 2026 search returned only 1.64/1.65 release summaries already encoded), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty; Dec 2026 search surfaced an AWS DevOps blog "Run Maestro tests on real Android devices using AWS Device Farm" — **not covered anywhere in the repo**: custom test environment testspec installs Corretto 21 + Maestro CLI, needs Maestro driver APKs extracted from a local run, Android-only), QA test design (Dec 2026 search returned only evergreen EP/BVA/decision-table/state-transition guides — already covered). LLM pinned sources sanity-checked: Promptfoo 0.127.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 unchanged.
+
+- No changes — nothing new and verifiable. SKIPPED Maestro on AWS Device Farm (candidate for a future section in skills/maestro-mobile references/ci-cd.md): the blog post and Device Farm testspec docs are on aws.amazon.com / docs.aws.amazon.com, which are blocked by the sandbox network policy, so the testspec could not be verified and no publication date confirmed — https://aws.amazon.com/blogs/devops/run-maestro-tests-on-real-android-devices-using-aws-device-farm/, https://docs.aws.amazon.com/devicefarm/latest/developerguide/custom-test-environment-test-spec.html
+
 ## 2026-12-09 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): AI chatbot/LLM testing (Promptfoo 0.127.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 unchanged; followed up the 2026-12-05/08 candidate — strands-agents-evals skill evaluators — verified from the 1.13.2 wheel source; Dec 2026 search on evaluating agent skills surfaced AWS ML blog + AgentCore skill-evaluator docs, Langfuse "How to evaluate an agent skill" (2026-12-01), Google Cloud and NVIDIA guidance — all corroborate the selection-vs-adherence split; aws.amazon.com, docs.aws.amazon.com and langfuse.com blocked from sandbox, so snippet-only), QA test design (Dec 2026 search returned only evergreen technique guides — already covered). Playwright (`@playwright/test` 1.65.2, next 1.66.0-alpha only; `@playwright/mcp` 0.0.86; axe-core 4.14.1) and Maestro (2.13.0, Unreleased empty) re-checked — unchanged.
