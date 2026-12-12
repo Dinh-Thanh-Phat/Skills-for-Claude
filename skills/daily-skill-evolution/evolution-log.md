@@ -5,6 +5,12 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-12 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty; `check-syntax` changes already encoded in maestro-mobile; Dec 2026 search surfaced only the Bitrise step already encoded 2026-12-04, Thoughtworks Radar, the undated TestingBot launch, and an undated maestro.dev blog snippet about Maestro Cloud Android 15/16 Pixel 9 device profiles — maestro.dev blocked by sandbox network policy, so unverified), AI chatbot/LLM testing (Dec 2026 search returned only practitioner guides and a Jan 2026 paper, arXiv 2601.22025 "When Better Prompts Hurt" — persona-simulation/multi-turn/judge-validation themes already covered by llm-simulation-flywheel, llm-multi-turn-degradation-testing, llm-judge-bias; arxiv.org blocked), QA test design (Dec 2026 search returned only evergreen/old material). Pinned versions re-checked: `@playwright/test` 1.66.0 (encoded yesterday), next 1.67.0-alpha-2026-12-11 only; `@playwright/mcp` 0.0.87; axe-core 4.14.1; Promptfoo 0.127.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 — all unchanged.
+
+- No changes — nothing new and verifiable. SKIPPED Maestro Cloud Android 15/16 device profiles (undated snippet, source unreachable) — https://maestro.dev/blog; SKIPPED arXiv 2601.22025 (older than recent coverage, full text unreachable) — https://arxiv.org/html/2601.22025v1
+
 ## 2026-12-11 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): Playwright/web E2E (**npm `@playwright/test` 1.66.0 stable NEW**, published 2026-12-10 — verified against upstream `release-notes-js.md` + `test-retries-js.md`; **`@playwright/mcp` 0.0.87 NEW**, published 2026-12-10 — verified by diffing the 0.0.86 vs 0.0.87 tarballs; axe-core 4.14.1 unchanged), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty). LLM pinned sources sanity-checked: Promptfoo 0.127.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 unchanged.
