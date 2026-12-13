@@ -5,6 +5,12 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-13 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): Playwright/web E2E (npm `@playwright/test` latest 1.66.0 already encoded 2026-12-11, next 1.67.0-alpha-2026-12-12 only; `@playwright/mcp` 0.0.87 already encoded; axe-core 4.14.1 unchanged, only a canary on `next`; Dec 2026 search returned only evergreen best-practice guides — locators, web-first assertions, isolation — already covered), AI chatbot/LLM testing (Promptfoo 0.127.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 unchanged; Dec 2026 search surfaced a World Bank DeepEval persona/multi-turn pipeline post and a 2026 thesis on generating evals from traces + system prompts — themes already covered by deepeval-llm-cicd, llm-simulation-flywheel, llm-golden-dataset-construction). Maestro CHANGELOG re-checked — 2.13.0 still latest, Unreleased empty.
+
+- No changes — nothing new and verifiable. SKIPPED World Bank DeepEval-at-scale post (duplicates existing multi-turn/persona coverage) — https://blogs.worldbank.org/en/opendata/beyond-chat-demos--evaluating-llm-systems-at-scale-with-deepeval; SKIPPED trace-based eval generation thesis (covered by llm-golden-dataset-construction) — https://doria.fi/handle/10024/195815
+
 ## 2026-12-12 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty; `check-syntax` changes already encoded in maestro-mobile; Dec 2026 search surfaced only the Bitrise step already encoded 2026-12-04, Thoughtworks Radar, the undated TestingBot launch, and an undated maestro.dev blog snippet about Maestro Cloud Android 15/16 Pixel 9 device profiles — maestro.dev blocked by sandbox network policy, so unverified), AI chatbot/LLM testing (Dec 2026 search returned only practitioner guides and a Jan 2026 paper, arXiv 2601.22025 "When Better Prompts Hurt" — persona-simulation/multi-turn/judge-validation themes already covered by llm-simulation-flywheel, llm-multi-turn-degradation-testing, llm-judge-bias; arxiv.org blocked), QA test design (Dec 2026 search returned only evergreen/old material). Pinned versions re-checked: `@playwright/test` 1.66.0 (encoded yesterday), next 1.67.0-alpha-2026-12-11 only; `@playwright/mcp` 0.0.87; axe-core 4.14.1; Promptfoo 0.127.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 — all unchanged.
