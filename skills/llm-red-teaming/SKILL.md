@@ -702,6 +702,36 @@ Verified from the project CHANGELOG, `package.json` `engines`, the red-team conf
 - **Eval / provider fixes that change results:** `eval --resume` now preserves CLI vars (on ≤0.126 they could be lost on resume — re-run suites that were resumed with CLI vars); explicit replay output paths are honoured; custom filters are preserved in JSON prompts; the HTTP provider allows **body-less requests** (GET-style health/chat endpoints no longer need a dummy body); the WebSocket provider classifies **transient close codes as retryable** — set `maxRetries: 0` when you are testing the bot's own reconnect/close behaviour so scheduler retries don't mask it.
 - New portable provider config schemas (Bedrock Converse, Gemini, LiteLLM, Vertex Responses) and OpenAI-on-Google-Cloud support — useful for config validation, no test-semantics change.
 
+## Promptfoo 0.128.0 (2026-12-13) — What Changes for Test Suites
+
+Verified from the project CHANGELOG, `package.json` `peerDependencies`, and the OpenAI provider docs ("Migrating older configurations"):
+
+- **Behaviour change — `openai:<model>` shorthand now calls the Responses API** (`/v1/responses`) on native OpenAI hosts, not Chat Completions (also: Azure OpenAI defaults, Vertex OpenAI preview models, bare Bedrock GPT-OSS → Mantle Responses). Your target endpoint silently changes on upgrade, so baselines from ≤0.127 are not directly comparable. Pin the endpoint you actually ship:
+  ```yaml
+  providers:
+    - id: openai:chat:gpt-4.1-mini        # what the production chatbot calls
+  defaultTest:
+    options:
+      provider: openai:chat:gpt-6-sol     # the default GRADER also moved to Responses —
+                                          # set it explicitly if your key only allows Chat
+  ```
+  QA gotchas:
+  - **Transforms reading `raw.choices` break** on migrated shorthand IDs — read `raw.output` instead (assertions still receive the answer + function calls in Chat format).
+  - Some settings silently **fall back to Chat** on shorthand IDs (`mcp`, `functionToolCallbacks`, `functions`, `stop`, `seed`, output limit < 16 tokens, named messages, `role: function`). Don't guess — check `openai.api.type` in the trace (see "Tracing Red-Team Runs").
+  - Migrated shorthand IDs and built-in graders default to `store: false`; `previous_response_id` / `passthrough.conversation` (multi-turn state) bypass the local cache and follow OpenAI's storage default.
+  - Third-party OpenAI-compatible gateways keep Chat for older/unknown models (GPT-5.6+ default to Responses there too) — always use the explicit `openai:chat:` / `openai:responses:` prefix for gateway targets.
+- **Breaking — OpenCode and Docker npm packages are opt-in** (`@opencode-ai/sdk` is now an optional peer dep). Configs using the OpenCode SDK provider or Docker-based tooling fail until installed explicitly — same pattern as the 0.125.0 Claude Agent SDK / Codex SDK change.
+- **Scoring fixes that move pass rates (re-baseline after upgrading):**
+  - `tool-call-f1` is now computed from **set counts** (duplicate calls no longer inflate/deflate it) and extracts Amazon Nova tool-use names.
+  - `contains-json` counts **only valid JSON** — outputs that previously passed on JSON-looking fragments can now fail.
+  - `not-bleu`, `not-meteor`, `not-tool-call-f1` now **fail at exactly the threshold** (previously passed).
+  - Invalid `max-score` weights, malformed classification scores, malformed similarity embeddings and partially numeric script scores are **rejected** instead of coerced.
+  - Model-graded rubrics accept numeric `1` and capitalized conversation-relevance verdicts as pass (fewer spurious judge failures); file-loaded rubrics are now rendered.
+  - Bedrock guardrails are honoured across prompts **and cached responses** — guardrail-sweep results served from cache on ≤0.127 may have skipped the guardrail.
+- **Red-team fixes:** crescendo clears stale refusal feedback between attacker prompts; the iterative-strategy penalty can no longer *raise* a score; tree-strategy stall counter resets on a new max score; `cross-session-leak` uses your configured examples; multilingual fallback no longer re-translates. Expect slightly different ASR (attack success rate) vs 0.127 on the same seed — compare trends, not single-run deltas, across the bump.
+- **Eval/CI fixes:** `--resume` restores saved outcome counts; reruns fail on unreadable results files (instead of silently re-running nothing); `filterFirstN` from config is honoured; simulated-user provider honours `conversationEnded` (multi-turn sims stop when the conversation ends); A2A streams that end with no events are rejected; webhook HTTP error responses are rejected.
+- New: ModelAudit 0.3.0 **SARIF baselines** — `promptfoo scan-model models/ --no-write --format sarif --sarif-baseline previous.sarif --output current.sarif` tags each finding `baselineState` (`new`/`updated`/`unchanged`/…); gate CI on `jq '.runs[0].results[] | select(.baselineState == "new" or .baselineState == "updated")'`. Keep paths/options identical between runs (a moved file shows as new); an invalid baseline exits `2`.
+
 ## Sources
 - OWASP LLM Top-10 2026 (LLM01: Prompt Injection): https://genai.owasp.org/llmrisk/llm01-prompt-injection/
 - Garak vs PyRIT comparison 2026: https://aisecurityandsafety.org/en/compare/garak-vs-pyrit/
@@ -741,3 +771,6 @@ Verified from the project CHANGELOG, `package.json` `engines`, the red-team conf
 - Promptfoo red-team configuration docs, "AIUC-1" preset section: https://raw.githubusercontent.com/promptfoo/promptfoo/main/site/docs/red-team/configuration.md
 - Promptfoo AIUC-1 control→plugin mapping: https://raw.githubusercontent.com/promptfoo/promptfoo/main/src/redteam/constants/frameworks.ts
 - AIUC-1 third-party evaluation controls: https://standard.aiuc-1.com/evidence/third-party-evals
+- Promptfoo 0.128.0 CHANGELOG (2026-12-13; OpenAI Responses default #12829, OpenCode/Docker opt-in #13102, tool-call-f1 #13188, contains-json #13154, at-threshold #13092, Bedrock guardrails #12832, crescendo #13082, iterative penalty #11787): https://raw.githubusercontent.com/promptfoo/promptfoo/main/CHANGELOG.md
+- Promptfoo OpenAI provider docs, "Migrating older configurations" (raw.output, grader default, Chat fallbacks, store default): https://raw.githubusercontent.com/promptfoo/promptfoo/main/site/docs/providers/openai.md
+- Promptfoo ModelAudit usage docs (SARIF baseline, `baselineState`): https://raw.githubusercontent.com/promptfoo/promptfoo/main/site/docs/model-audit/usage.md

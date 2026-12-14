@@ -5,6 +5,13 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-14 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): AI chatbot/LLM testing (**Promptfoo 0.128.0 NEW**, published 2026-12-13 — verified against CHANGELOG, `package.json` peerDependencies, OpenAI provider docs and ModelAudit usage docs; DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 unchanged), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty; Dec 2026 search surfaced only the Nov 17 Bitrise step already encoded, Thoughtworks Radar and undated TestingBot/Maestro Cloud items). Playwright re-checked: `@playwright/test` 1.66.0 (encoded 2026-12-11), next 1.67.0-alpha-2026-12-13 only; `@playwright/mcp` 0.0.87; axe-core 4.14.1 — unchanged.
+
+- UPDATED: skills/llm-red-teaming — new "Promptfoo 0.128.0 (2026-12-13)" section: `openai:<model>` shorthand (and default grader) now routes to the Responses API → pin `openai:chat:` / set grader explicitly, `raw.choices` → `raw.output`, silent Chat fallbacks (verify via `openai.api.type` in trace), `store: false` default; breaking OpenCode/Docker opt-in; score-moving assertion fixes (tool-call-f1 set counts, contains-json valid-only, not-* at-threshold fail, malformed scores rejected, Bedrock guardrails on cached responses); red-team strategy fixes (crescendo, iterative penalty, tree stall, cross-session-leak examples) → compare ASR trends across the bump; eval/CI fixes; ModelAudit SARIF `--sarif-baseline` gating — https://raw.githubusercontent.com/promptfoo/promptfoo/main/CHANGELOG.md, https://raw.githubusercontent.com/promptfoo/promptfoo/main/site/docs/providers/openai.md, https://raw.githubusercontent.com/promptfoo/promptfoo/main/site/docs/model-audit/usage.md
+- SKIPPED Maestro/mobile — nothing new and verifiable.
+
 ## 2026-12-13 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): Playwright/web E2E (npm `@playwright/test` latest 1.66.0 already encoded 2026-12-11, next 1.67.0-alpha-2026-12-12 only; `@playwright/mcp` 0.0.87 already encoded; axe-core 4.14.1 unchanged, only a canary on `next`; Dec 2026 search returned only evergreen best-practice guides — locators, web-first assertions, isolation — already covered), AI chatbot/LLM testing (Promptfoo 0.127.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 unchanged; Dec 2026 search surfaced a World Bank DeepEval persona/multi-turn pipeline post and a 2026 thesis on generating evals from traces + system prompts — themes already covered by deepeval-llm-cicd, llm-simulation-flywheel, llm-golden-dataset-construction). Maestro CHANGELOG re-checked — 2.13.0 still latest, Unreleased empty.
