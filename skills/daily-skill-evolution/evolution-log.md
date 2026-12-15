@@ -5,6 +5,13 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-15 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): Maestro/mobile (**CHANGELOG 2.14.0 section NEW** — appeared since yesterday's check; `main` gradle.properties still `VERSION_NAME=2.13.0` and no `cli-2.14.0` tag reachable on raw.githubusercontent.com, GitHub API/github.com blocked from sandbox, so release date unconfirmed; Dec 2026 web search found no announcement), Playwright/web E2E (`@playwright/test` 1.66.0 already encoded, next 1.67.0-alpha-2026-12-14 only; `@playwright/mcp` 0.0.87; axe-core 4.14.1 unchanged; Dec 2026 search returned only evergreen best-practice guides — already covered). LLM pinned sources sanity-checked: Promptfoo 0.128.0 (encoded yesterday), DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 unchanged.
+
+- UPDATED: skills/maestro-mobile — new "CLI 2.14.0" section (flagged as imminent/untagged): breaking `maestro login` no longer prints the Cloud API token → use `MAESTRO_CLOUD_API_KEY`; Android `androidWebViewHierarchy: devtools` fixed on System WebView 148+ (HTTP 500 captures) and background-frozen-WebView stalls; driver + login callback loopback-only; web `css` selector perf + Selenium 4.54.0 (Chrome 156–158); one-line transport failures in JUnit (update log parsers); Cloud `disableAnimations` defaults removed; Maven Central libs discontinued — https://raw.githubusercontent.com/mobile-dev-inc/Maestro/main/CHANGELOG.md
+- SKIPPED Playwright — nothing new and verifiable.
+
 ## 2026-12-14 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): AI chatbot/LLM testing (**Promptfoo 0.128.0 NEW**, published 2026-12-13 — verified against CHANGELOG, `package.json` peerDependencies, OpenAI provider docs and ModelAudit usage docs; DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 unchanged), Maestro/mobile (CHANGELOG — 2.13.0 still latest, Unreleased empty; Dec 2026 search surfaced only the Nov 17 Bitrise step already encoded, Thoughtworks Radar and undated TestingBot/Maestro Cloud items). Playwright re-checked: `@playwright/test` 1.66.0 (encoded 2026-12-11), next 1.67.0-alpha-2026-12-13 only; `@playwright/mcp` 0.0.87; axe-core 4.14.1 — unchanged.

@@ -827,6 +827,34 @@ Ships the previously "Unreleased" items below (`check-syntax` breaking changes, 
   `run_on_cloud` returns them as `warnings` — surface them in CI logs rather than ignoring.
 - **Security:** log4j bumped to 2.25.5 (2.25.3 was flagged by vulnerability scanners).
 
+### CLI 2.14.0 — `maestro login` Token Break, Android WebView 148+ Fix, Faster Web `css` (Dec 2026)
+
+> Section added to the upstream CHANGELOG ~2026-12-14; `main` still reports `VERSION_NAME=2.13.0`
+> and no `cli-2.14.0` tag was visible when checked 2026-12-15 — treat as **imminent**, re-check
+> before pinning CI to it.
+
+- **Breaking — `maestro login` no longer prints the Cloud API token.** Scripts like
+  `TOKEN=$(maestro login)` silently get nothing. Use a `MAESTRO_CLOUD_API_KEY` secret for
+  non-interactive/CI use (already the pattern in the Cloud CI examples here). Login's sign-in
+  callback now listens on loopback only.
+- **Android `androidWebViewHierarchy: devtools`:** fixed on **Android System WebView 148+**, where
+  every capture failed with `Expected HTTP 101 response but was '500 Internal Server Error'`;
+  also fixed stalls / wrong WebView when another app with a WebView was frozen in the background
+  (only the on-screen app's sockets are queried now). If hybrid-app flows started failing to see
+  web content after a WebView auto-update, upgrade before rewriting selectors.
+- **Android driver listens on loopback only** — nothing else on the device's network can reach it.
+  Don't build tooling that talks to the on-device driver over the LAN.
+- **Web: `css` selectors** no longer slow down as the page grows (was minutes per command on large
+  pages). Selenium 4.54.0 → supports Chrome 156–158; if web flows broke on a Chrome bump, upgrade.
+- **Reports:** device-transport failures now give a one-line summary in JUnit/other reports instead
+  of a full stacktrace — update any CI log parsers/triage rules that matched on stacktrace text.
+- **Cloud `config.yaml`:** defaults removed for `disableAnimations` under `platform.ios` /
+  `platform.android` — set it explicitly if your Cloud runs relied on the old default.
+- **Other:** library modules no longer published to Maven Central (last: 2.12.1; CLI unaffected —
+  only matters if you embed `maestro-*` JVM libs); screen/error report telemetry removed (no longer
+  eats API rate limit); JDK 26 reflective-mutation warnings fixed; `maestro cloud` sends
+  `MAESTRO_GH_ACTION_VERSION` (set by `action-maestro-cloud`).
+
 ### `maestro record` — Remote Renderer Offline (fixed in 2.13.0)
 
 - Per the upstream CHANGELOG "Unreleased" section, the **remote video renderer that `maestro record`
@@ -916,4 +944,5 @@ simulators at the same time.
 - https://raw.githubusercontent.com/mobile-dev-inc/Maestro/main/CHANGELOG.md (Unreleased section, checked 2026-11-26) — `check-syntax` multi-file/`--format json`/exit codes 0-1-2 and breaking stdout/summary/referenced-file changes
 - https://raw.githubusercontent.com/mobile-dev-inc/Maestro/main/CHANGELOG.md (Unreleased section, checked 2026-11-27) — restored new-version notice via GitHub releases + `MAESTRO_DISABLE_UPDATE_CHECK`; Android `maestro record` video truncation fix
 - https://raw.githubusercontent.com/mobile-dev-inc/Maestro/main/CHANGELOG.md (2.13.0 section, checked 2026-11-28) — iOS >60-level hierarchy, iOS 26+ photo pickers, notifications-alert auto-tap timing, iOS 27 `clearState` associated-domains re-verify (+~5 s), Xcode 27.1 runner → iOS 15.0, `maestro record` folder creation, `maestro cloud` warnings, log4j 2.25.5
+- https://raw.githubusercontent.com/mobile-dev-inc/Maestro/main/CHANGELOG.md (2.14.0 section, checked 2026-12-15; tag not yet published) — `maestro login` no longer prints token (use `MAESTRO_CLOUD_API_KEY`), WebView 148+ devtools hierarchy fix, loopback-only driver/login, web `css` perf + Selenium 4.54.0, one-line transport failures in JUnit, Cloud `disableAnimations` defaults removed
 - https://github.com/bitrise-steplib/bitrise-step-maestro-test (README + step.yml, tags to 1.2.0, checked 2026-12-04) and https://bitrise.io/changelog/new-maestro-test-step/26570 — official Bitrise Maestro Test Step: inputs, flaky reattempts, quarantine, sharding, one-device constraint
