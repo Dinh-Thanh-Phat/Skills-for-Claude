@@ -5,6 +5,12 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-16 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): AI chatbot/LLM testing (Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 unchanged; Dec 2026 LLM-eval search returned only arXiv 2601.22025 (already skipped 2026-12-12) and evergreen guides; agent-eval-platform search surfaced IBM Research's Exgentic / Open Agent Leaderboard (arXiv 2602.22953, Feb 2026) — a benchmark for comparing general agent architectures, not a QA technique for testing the user's own chatbots — and an Atlan platform roundup (2026-12-14) with no new releases), QA test design (Dec 2026 search returned only evergreen vendor guides — already covered). Playwright (`@playwright/test` 1.66.0, next 1.67.0-alpha-2026-12-15 only; `@playwright/mcp` 0.0.87; axe-core 4.14.1) and Maestro (CHANGELOG 2.14.0 section already encoded yesterday, incl. telemetry removal + `MAESTRO_GH_ACTION_VERSION`; `main` still `VERSION_NAME=2.13.0`) re-checked — unchanged.
+
+- No changes — nothing new and verifiable. SKIPPED Exgentic / Open Agent Leaderboard (agent benchmarking, out of QA scope, not new) — https://huggingface.co/blog/ibm-research/open-agent-leaderboard, https://arxiv.org/abs/2602.22953; SKIPPED Atlan eval-platform roundup (no new release info) — https://atlan.com/know/ai-agent/ai-agent-evals/best-ai-agent-evaluation-platforms/
+
 ## 2026-12-15 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): Maestro/mobile (**CHANGELOG 2.14.0 section NEW** — appeared since yesterday's check; `main` gradle.properties still `VERSION_NAME=2.13.0` and no `cli-2.14.0` tag reachable on raw.githubusercontent.com, GitHub API/github.com blocked from sandbox, so release date unconfirmed; Dec 2026 web search found no announcement), Playwright/web E2E (`@playwright/test` 1.66.0 already encoded, next 1.67.0-alpha-2026-12-14 only; `@playwright/mcp` 0.0.87; axe-core 4.14.1 unchanged; Dec 2026 search returned only evergreen best-practice guides — already covered). LLM pinned sources sanity-checked: Promptfoo 0.128.0 (encoded yesterday), DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 unchanged.
