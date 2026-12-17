@@ -8,7 +8,7 @@ description: >-
   testing a Strands-framework agent's resilience to tool failures or scoring its multi-turn
   trajectory. Distinct from the framework-agnostic ai-chaos-testing (prompt/context-level
   behavioral chaos) and llm-agent-trajectory-eval (LangChain agentevals). Triggers on: "strands
-  agents evals", "strands-agents-evals", "ContextUtilizationEvaluator", "context utilization", "SkillSelectionAccuracyEvaluator", "SkillInstructionFollowingEvaluator", "SkillInvoked", "evaluate agent skill", "skill routing eval", "ChaosPlugin", "ChaosExperiment", "strands chaos
+  agents evals", "strands-agents-evals", "ContextUtilizationEvaluator", "strands evals disclosure", "judge context overflow", "TraceOverview", "case_summaries", "context utilization", "SkillSelectionAccuracyEvaluator", "SkillInstructionFollowingEvaluator", "SkillInvoked", "evaluate agent skill", "skill routing eval", "ChaosPlugin", "ChaosExperiment", "strands chaos
   testing", "strands trace evaluator", "ExperimentGenerator strands".
 ---
 
@@ -181,6 +181,45 @@ one invocation the evaluation raises `JudgeToolCallError` (wrapped in Strands'
 to hang now error out with this, the judge model is the problem — try a stronger judge or a
 stricter `system_prompt`, don't retry blindly. 1.13.x requires `strands-agents>=1.67.0`.
 
+### Long trajectories: `disclosure=` on every LLM judge (v1.14.0, 2026-12-16)
+
+Before 1.14.0 every judge **inlined the whole Session** into its prompt, so a long agent run
+overflowed the judge's window and surfaced as a context-length error. 1.14.0 adds a
+`disclosure` kwarg to all trajectory-reading judges (Helpfulness, Trajectory, GoalSuccessRate,
+Faithfulness, Correctness, Coherence, Conciseness, InstructionFollowing, ResponseRelevance,
+Harmfulness, Refusal, Stereotyping, ToolSelection/ToolParameterAccuracy, the three chaos
+evaluators, and both §5 skill evaluators):
+
+| Mode | Behavior |
+|---|---|
+| `"never"` (**default**) | Inline as before — upgrading changes nothing unless you opt in |
+| `"auto"` | Pre-flight token estimate vs `0.65 ×` the judge model's `context_window_limit` (fallback 200k); only on overflow, replace the trajectory with a paged `<TraceOverview>` (one line per span) and give the judge `list_spans` / `get_span` / `search_spans` tools to read spans on demand. Fitting cases get a byte-identical prompt |
+| `"always"` | Always use overview + tools when `actual_trajectory` is a `Session` (logs a warning and inlines for a raw message list) |
+
+```python
+from strands_evals.evaluators import HelpfulnessEvaluator, TrajectoryEvaluator
+
+evaluators = [
+    HelpfulnessEvaluator(disclosure="auto"),   # recommended for long multi-tool sessions
+    TrajectoryEvaluator(disclosure="auto"),
+]
+```
+
+QA guidance:
+- Use `"auto"` as the CI default for agents with long traces; keep `"never"` where you need scores
+  comparable to a pre-1.14 baseline. Don't mix modes inside one A/B comparison — a judge reading
+  spans selectively can score differently from one reading the full dump.
+- Only `actual_trajectory` is disclosed. An oversized `expected_trajectory` or other inline section
+  still overflows.
+- On the disclosure path the judge makes tool calls, so expect more judge turns and higher cost.
+  A judge that keeps calling tools that don't exist still hits the `JudgeToolGuard` 3-turn limit.
+- Larger judge window → discloses less often (window read from the model config, cached per evaluator).
+
+**Also in 1.14.0:** `EvaluationReport.case_summaries` — one record per case from the evaluator's
+`case_summary()` hook (`None` for most evaluators). `Cascade` stores its routing there
+(`path`, `band`, `p_gate`, `escalation_reason`), so a saved report shows which path resolved each
+case without walking row metadata. Still requires `strands-agents>=1.67.0`.
+
 ## 5. Evaluating Agent Skills (SKILL.md) — Did It Load the Right Skill, and Follow It?
 
 Three evaluators (in `strands_evals.evaluators`, verified in 1.13.2) score *skill-equipped* agents —
@@ -274,6 +313,7 @@ strands-evals run experiments/customer_service.json \
 - https://raw.githubusercontent.com/strands-agents/evals/main/README.md
 - https://pypi.org/project/strands-agents-evals/1.13.2/ (§4 verified from the 1.13.2 wheel source: `strands_evals/experimental/context_utilization_evaluator.py`, `strands_evals/evaluators/_judge_tools.py`)
 - https://pypi.org/project/strands-agents-evals/1.13.2/ (§5 verified from the 1.13.2 wheel source: `evaluators/deterministic/skill_invoked.py`, `evaluators/skill_selection_accuracy_evaluator.py`, `evaluators/skill_instruction_following_evaluator.py`, `extractors/skills/_patterns.py`)
+- https://pypi.org/project/strands-agents-evals/1.14.0/ (disclosure + case_summaries verified by diffing the 1.13.2 vs 1.14.0 wheels: `evaluators/evaluator.py`, `evaluators/_trace_index.py`, `detectors/constants.py`, `evaluators/cascade.py`, `types/evaluation_report.py`)
 - https://aws.amazon.com/blogs/machine-learning/evaluate-skill-equipped-agents-with-strands-evals-and-amazon-bedrock-agentcore/ and https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/skill-evaluators.html (search-snippet corroboration only — hosts blocked from sandbox)
 - https://langfuse.com/blog/2026-12-01-how-to-evaluate-an-agent-skill (Dec 1 2026; routing-eval dataset design, search snippet only)
 - https://techwithibrahim.medium.com/top-7-ai-agent-evaluation-frameworks-to-know-in-2026-786828662571

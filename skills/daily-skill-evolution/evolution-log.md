@@ -5,6 +5,13 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-17 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): Playwright/web E2E (`@playwright/test` 1.66.0 already encoded, next 1.67.0-alpha-2026-12-16 only; `@playwright/mcp` 0.0.87; axe-core / `@axe-core/playwright` 4.14.1 unchanged; Dec 2026 search returned only 1.65/1.66 summaries already encoded), Maestro/mobile (CHANGELOG 2.14.0 already encoded 2026-12-15, Unreleased empty; Dec 2026 search surfaced only the Nov 17 Bitrise step, Thoughtworks Radar and TestingBot items already seen). LLM pinned sources sanity-checked: **strands-agents-evals 1.14.0 NEW** (published 2026-12-16 — verified by diffing the 1.13.2 vs 1.14.0 wheels); Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4 unchanged.
+
+- UPDATED: skills/strands-agent-evals — new "Long trajectories: `disclosure=` on every LLM judge (v1.14.0)" subsection: `"never"` (default, unchanged) / `"auto"` (preflight vs 0.65 × judge `context_window_limit`, fallback 200k → paged `<TraceOverview>` + `list_spans`/`get_span`/`search_spans` judge tools) / `"always"` (Session only, warns otherwise); covers all trajectory judges incl. chaos + skill evaluators; QA guidance (auto for long traces in CI, don't mix modes in A/B, only `actual_trajectory` disclosed, extra judge turns/cost); plus `EvaluationReport.case_summaries` with Cascade routing records; new triggers + source. Optimize CLI changes still not encoded — https://pypi.org/project/strands-agents-evals/1.14.0/
+- SKIPPED Playwright and Maestro — nothing new and verifiable.
+
 ## 2026-12-16 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): AI chatbot/LLM testing (Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.13.2 unchanged; Dec 2026 LLM-eval search returned only arXiv 2601.22025 (already skipped 2026-12-12) and evergreen guides; agent-eval-platform search surfaced IBM Research's Exgentic / Open Agent Leaderboard (arXiv 2602.22953, Feb 2026) — a benchmark for comparing general agent architectures, not a QA technique for testing the user's own chatbots — and an Atlan platform roundup (2026-12-14) with no new releases), QA test design (Dec 2026 search returned only evergreen vendor guides — already covered). Playwright (`@playwright/test` 1.66.0, next 1.67.0-alpha-2026-12-15 only; `@playwright/mcp` 0.0.87; axe-core 4.14.1) and Maestro (CHANGELOG 2.14.0 section already encoded yesterday, incl. telemetry removal + `MAESTRO_GH_ACTION_VERSION`; `main` still `VERSION_NAME=2.13.0`) re-checked — unchanged.
