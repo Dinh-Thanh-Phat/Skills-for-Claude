@@ -5,6 +5,13 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-18 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): AI chatbot/LLM testing (Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.14.0 all unchanged and already encoded. The Dec 2026 search found nothing dated December, only evergreen guides and older vendor items such as Talkative (Aug 2026) and Testlio (Apr 2026)). QA test design (the Dec 2026 search returned only evergreen vendor technique guides, already covered). Playwright pinned sources: **`@playwright/mcp` 0.0.88 NEW**, published 2026-12-17T23:32Z and verified by diffing the 0.0.87 and 0.0.88 tarballs plus the bundled playwright-core code. `@playwright/test` 1.66.0 unchanged (next is 1.67.0-alpha-2026-12-17 only). axe-core 4.14.1 unchanged. Maestro CHANGELOG still at 2.14.0 (already encoded), Unreleased empty.
+
+- UPDATED: skills/playwright-mcp-server — new v0.0.88 bullet. Network requests are now capped at 1000 per tab, at most 200 earlier-navigation requests are kept (so `all: true` no longer returns the whole session), and service-worker console messages are capped at 200. QA impact: save requests with `filename` after each step, or use tracing/HAR when you need a complete record. `--cdp-endpoint` is now documented as working with any CDP browser. Persistent-profile path README fix (`ms-playwright-mcp`; the code already used it in 0.0.87). Version heading and triggers updated. — https://registry.npmjs.org/@playwright/mcp/-/mcp-0.0.88.tgz
+- SKIPPED LLM testing and QA test design — nothing new and verifiable. Search results: https://gettalkative.com/updates/llm-chatbot-evaluations, https://www.testlio.com/blog/ai-release-decisions-need-confidence-signals, https://www.qamadness.com/5-essential-test-design-techniques-qa-2026/
+
 ## 2026-12-17 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): Playwright/web E2E (`@playwright/test` 1.66.0 already encoded, next 1.67.0-alpha-2026-12-16 only; `@playwright/mcp` 0.0.87; axe-core / `@axe-core/playwright` 4.14.1 unchanged; Dec 2026 search returned only 1.65/1.66 summaries already encoded), Maestro/mobile (CHANGELOG 2.14.0 already encoded 2026-12-15, Unreleased empty; Dec 2026 search surfaced only the Nov 17 Bitrise step, Thoughtworks Radar and TestingBot items already seen). LLM pinned sources sanity-checked: **strands-agents-evals 1.14.0 NEW** (published 2026-12-16 — verified by diffing the 1.13.2 vs 1.14.0 wheels); Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4 unchanged.
