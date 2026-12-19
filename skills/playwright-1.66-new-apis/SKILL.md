@@ -10,7 +10,8 @@ description: >-
   failures right after the upgrade. Triggers on: "playwright 1.66", "conditional retries",
   "retries condition", "retryStrategy deferred", "project webServer", "locateOnlyVisible",
   "extension://chrome", "remote-debugging://", "screencast mp4", "addFileAttribute", "Blink mode",
-  "aria snapshot required", "Chromium 160".
+  "aria snapshot required", "Chromium 160", "playwright 1.66.1", "Chromium 161",
+  "PLAYWRIGHT_FIREFOX_LEGACY_DOWNLOADS".
 ---
 
 # Playwright 1.66 New APIs
@@ -101,9 +102,25 @@ Good for exploratory/agent sessions against logged-in profiles — not for CI.
 - `BrowserType.connect({ launchOptions })`; `launchServer({ allowedHosts })` for reverse proxies.
 - `npx playwright install chrome` now works on Linux arm64.
 
+## 1.66.1 patch (2026-12-17) — browser roll, read before pinning
+
+Published 2026-12-17 as npm `latest`. Verified by diffing the 1.66.0 vs 1.66.1 `playwright-core` and
+`playwright` tarballs: the test runner is unchanged, so the differences are browser builds and Firefox
+env handling.
+
+| Change | QA impact |
+|---|---|
+| Chromium **160.0.8195.19 → 161.0.8219.4** (rev 1259 → 1260; headless shell too); built-in device UA strings now say `Chrome/161…` | A browser-major bump inside a patch release. Visual baselines, UA-sniffing assertions and `toHaveScreenshot` diffs can move. Treat a 1.66.0 → 1.66.1 bump as a browser upgrade and re-run visual suites before re-baselining |
+| Firefox **162.0 → 162.0.1** (rev 1586 → 1589); Playwright now launches Firefox with `MOZ_REMOTE_SETTINGS_DISABLED=1` (no Remote Settings polling/sync/startup bundle) | Fewer background network requests during Firefox runs, so tests that count requests or assert on "no unexpected traffic" get cleaner. Don't "fix" a newly passing request-count test by loosening it |
+| **Removed** env escape hatches `PLAYWRIGHT_FIREFOX_LEGACY_DOWNLOADS` (old download interceptor) and `PLAYWRIGHT_FIREFOX_UTILITY_PRINCIPAL` | If CI sets either, it is now silently ignored. Grep CI config/`.env` and remove them. Re-check Firefox download tests on the new default path |
+| WebKit 27.2 rebuilt (rev 2405 → 2413; mac14 still 2251) | Same version and a new build. Expect only minor rendering drift |
+
+Pin exactly (`@playwright/test@1.66.1`, not `^1.66.0`) if your visual baselines are tied to a browser
+build. Otherwise a caret range pulls in Chromium 161 without anyone noticing.
+
 ## Upgrade checklist
 
-1. `npm i -D @playwright/test@1.66.0 && npx playwright install` (new browser revisions).
+1. `npm i -D @playwright/test@1.66.1 && npx playwright install` (new browser revisions; 1.66.1 rolls Chromium 161).
 2. `grep -rn "waitForFunction(async" tests/` — review each.
 3. Run with `--update-snapshots=none`; re-baseline aria snapshots only after reviewing `[required]` diffs.
 4. Grep `addCookies` with `url:` — add explicit `path`.
@@ -112,4 +129,5 @@ Good for exploratory/agent sessions against logged-in profiles — not for CI.
 ## Sources
 - https://github.com/microsoft/playwright/blob/main/docs/src/release-notes-js.md (Version 1.66)
 - https://github.com/microsoft/playwright/blob/main/docs/src/test-retries-js.md (Conditional retries, Retry strategy)
-- https://registry.npmjs.org/@playwright/test (1.66.0 `latest`, published 2026-12-10)
+- https://registry.npmjs.org/@playwright/test (1.66.0 published 2026-12-10; 1.66.1 `latest`, published 2026-12-17)
+- https://registry.npmjs.org/playwright-core/-/playwright-core-1.66.1.tgz (diffed vs 1.66.0: `browsers.json`, `lib/coreBundle.js`)

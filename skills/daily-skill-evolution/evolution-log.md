@@ -5,6 +5,13 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-19 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): Playwright/web E2E (**`@playwright/test` 1.66.1 NEW**, published 2026-12-17T23:42Z. Verified by diffing the 1.66.0 and 1.66.1 `playwright-core` and `playwright` tarballs. A Dec 2026 web search still showed only 1.66.0 coverage. `@playwright/mcp` 0.0.88 was already encoded yesterday; axe-core / `@axe-core/playwright` 4.14.1 unchanged; next is 1.67.0-alpha-2026-12-18 only). Maestro/mobile (CHANGELOG still at 2.14.0, already encoded, Unreleased empty. The Dec 2026 search found only the Nov 17 Bitrise step, Thoughtworks Radar and the TestingBot items already seen). LLM pinned sources sanity-checked and unchanged: Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.14.0.
+
+- UPDATED: skills/playwright-1.66-new-apis — new "1.66.1 patch" section. Chromium moves 160.0.8195.19 → 161.0.8219.4 (a browser-major bump in a patch release, and device UA strings change with it). Firefox moves 162.0 → 162.0.1 and now launches with `MOZ_REMOTE_SETTINGS_DISABLED=1`. The env vars `PLAYWRIGHT_FIREFOX_LEGACY_DOWNLOADS` and `PLAYWRIGHT_FIREFOX_UTILITY_PRINCIPAL` were removed and are now ignored. WebKit 27.2 was rebuilt. QA guidance: treat the bump as a browser upgrade for visual baselines, and pin the exact version. The upgrade checklist now points at 1.66.1, with new triggers and sources. — https://registry.npmjs.org/playwright-core/-/playwright-core-1.66.1.tgz, https://registry.npmjs.org/@playwright/test
+- SKIPPED Maestro/mobile — nothing new and verifiable. Search results: https://bitrise.io/changelog/new-maestro-test-step/26570, https://maestro.dev/blog
+
 ## 2026-12-18 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): AI chatbot/LLM testing (Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.14.0 all unchanged and already encoded. The Dec 2026 search found nothing dated December, only evergreen guides and older vendor items such as Talkative (Aug 2026) and Testlio (Apr 2026)). QA test design (the Dec 2026 search returned only evergreen vendor technique guides, already covered). Playwright pinned sources: **`@playwright/mcp` 0.0.88 NEW**, published 2026-12-17T23:32Z and verified by diffing the 0.0.87 and 0.0.88 tarballs plus the bundled playwright-core code. `@playwright/test` 1.66.0 unchanged (next is 1.67.0-alpha-2026-12-17 only). axe-core 4.14.1 unchanged. Maestro CHANGELOG still at 2.14.0 (already encoded), Unreleased empty.
