@@ -5,6 +5,12 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-20 (GMT+7)
+
+Domains researched (pinned first-party sources + web search): AI chatbot/LLM testing (Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.14.0 all unchanged and already encoded. The Dec 2026 search returned only evergreen explainers and older papers, such as IBM and Microsoft guides and arXiv 2508.18646). QA test design (the Dec 2026 search returned only evergreen vendor best-practice guides on risk-based testing, early acceptance criteria and exploratory balance, already covered by qa-test-plan, behavioral-coverage-matrix and qa-exploratory). Pinned sources re-checked: `@playwright/test` 1.66.1 (encoded yesterday), next 1.67.0-alpha-2026-12-19 only; `@playwright/mcp` 0.0.88; axe-core / `@axe-core/playwright` 4.14.1; Maestro CHANGELOG 2.14.0, Unreleased empty. All unchanged.
+
+- No changes — nothing new and verifiable. Search results: https://www.ibm.com/think/insights/llm-evaluation, https://arxiv.org/html/2508.18646v1, https://www.tricentis.com/learn/testing-best-practices, https://bugbug.io/blog/guides/software-testing-best-practices/
+
 ## 2026-12-19 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): Playwright/web E2E (**`@playwright/test` 1.66.1 NEW**, published 2026-12-17T23:42Z. Verified by diffing the 1.66.0 and 1.66.1 `playwright-core` and `playwright` tarballs. A Dec 2026 web search still showed only 1.66.0 coverage. `@playwright/mcp` 0.0.88 was already encoded yesterday; axe-core / `@axe-core/playwright` 4.14.1 unchanged; next is 1.67.0-alpha-2026-12-18 only). Maestro/mobile (CHANGELOG still at 2.14.0, already encoded, Unreleased empty. The Dec 2026 search found only the Nov 17 Bitrise step, Thoughtworks Radar and the TestingBot items already seen). LLM pinned sources sanity-checked and unchanged: Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.14.0.
