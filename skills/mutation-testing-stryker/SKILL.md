@@ -4,7 +4,7 @@ description: >-
   Mutation testing for JavaScript/TypeScript with StrykerJS — validates that tests actually catch
   bugs (not just cover lines). Use when you want to measure test suite quality beyond code
   coverage, find tests that pass but never fail, set up incremental mutation CI for PRs, or use
-  an AI agent to kill surviving mutants. Triggers on: "mutation testing", "Stryker", "mutation
+  an AI agent to kill surviving mutants. Triggers on: "mutation testing", "Stryker", "Stryker 10", "mutation
   score", "surviving mutants", "test quality beyond coverage", "kill mutants", "StrykerJS".
 ---
 
@@ -133,12 +133,13 @@ import json
 
 report = json.load(open("reports/mutation/mutation.json"))
 survivors = [
-    m for m in report["files"].values()
-    for mutant in m["mutants"]
+    {**mutant, "file": path}
+    for path, f in report["files"].items()
+    for mutant in f["mutants"]
     if mutant["status"] == "Survived"
 ]
 for s in survivors[:10]:
-    print(f"{s['location']['start']['line']}: {s['mutatorName']} — {s['replacement']}")
+    print(f"{s['file']}:{s['location']['start']['line']}: {s['mutatorName']} — {s['replacement']}")
 ```
 
 ---
@@ -154,6 +155,8 @@ for s in survivors[:10]:
 | `StringLiteral` | `"active"` → `""` | String comparisons |
 | `BlockStatement` | removes `{...}` body | Side-effect assertions |
 | `OptionalChaining` | `a?.b` → `a.b` | Null-safety handling |
+| `CallExpression` (10.0+) | `save(x);` → `;`, or a call used as a value → `void 0`; also drops `throw new ...` | Side effects and thrown errors are asserted |
+| `BitwiseOperator` (10.2+) | `&` ↔ `\|`, `<<` ↔ `>>` | Flag and mask logic |
 
 Focus first on survived `EqualityOperator` and `ConditionalExpression` mutants — these reveal missing boundary and branch tests.
 
@@ -170,6 +173,20 @@ Focus first on survived `EqualityOperator` and `ConditionalExpression` mutants �
 ```
 
 Start `break` at 55% and tighten by 5% each sprint. Don't jump straight to 80% break — you'll block CI before the team can catch up.
+
+### Upgrading to Stryker 10: re-baseline before gating
+
+Stryker 10.0.0 (2026-08-14) added the `CallExpression` mutator and 10.2.0 (2026-12-18) added `BitwiseOperator`.
+New mutators create new mutants, so **the score can move with no change to your code or tests**.
+
+1. Run `npx stryker run --incremental --force` once on the new version to rebuild the incremental file.
+2. Reset `break` from that result. Do not compare scores across the upgrade.
+3. Triage survived `CallExpression` mutants: a removed call that no test notices is an unasserted side effect.
+   Log-only calls are usually noise. To phase the mutator in, use `"mutator": { "excludedMutations": ["CallExpression"] }`.
+
+Also: Node.js 22+ is required (20 was dropped). An interrupted run now saves its partial results to the incremental
+file, so the next `--incremental` run resumes from there. 10.2.0 supports TypeScript 7 tsconfig preprocessing and
+standard decorators (`mutator.legacyDecorators` defaults to `true`).
 
 ---
 
@@ -238,6 +255,8 @@ Among the three gap-detection approaches compared in the ESEM 2025 study, **pseu
 ## Sources
 
 - [StrykerJS — GitHub](https://github.com/stryker-mutator/stryker-js)
+- [StrykerJS core changelog (10.0.0 to 10.2.0)](https://raw.githubusercontent.com/stryker-mutator/stryker-js/master/packages/core/CHANGELOG.md)
+- [StrykerJS instrumenter changelog (new mutators)](https://raw.githubusercontent.com/stryker-mutator/stryker-js/v10.2.0/packages/instrumenter/CHANGELOG.md)
 - [Incremental Mode Docs — Stryker Mutator](https://stryker-mutator.io/docs/stryker-js/incremental/)
 - [Announcing Incremental Mode — Stryker Blog](https://stryker-mutator.io/blog/announcing-incremental-mode/)
 - [How to Configure Mutation Testing with Stryker — OneUptime (Jan 2026)](https://oneuptime.com/blog/post/2026-01-25-mutation-testing-with-stryker/view)

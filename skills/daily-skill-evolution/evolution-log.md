@@ -5,6 +5,14 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-22 (GMT+7)
+
+Domains researched (first-party sources + web search): QA test design (widened the version check to tools the skills cover but recent entries did not list: **fast-check 5.0.0/5.0.1 NEW**, 2026-12-16/17, and **StrykerJS 10.2.0 NEW**, 2026-12-18, with 10.0.0 also never encoded). AI chatbot/LLM testing (Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.14.0 unchanged). Maestro (CHANGELOG 2.14.0 already encoded; Unreleased now lists `critical` for `--priority`). Playwright re-checked: 1.66.1, `@playwright/mcp` 0.0.88, axe-core 4.14.1 unchanged.
+
+- UPDATED: skills/property-based-testing-api — new "fast-check 5" section: `fc.assert` always returns a Promise, so un-awaited v4 sync tests can stop failing; v4 → v5 table; `failOnInterrupt`; Node 22.12+. Example import changed to `import * as fc` (default import removed). Checked by reading the v5.0.1 source and changelog; NOT executed (installing and running the package was blocked by auto mode), and the official migration guide site was unreachable. — https://raw.githubusercontent.com/dubzzz/fast-check/main/packages/fast-check/CHANGELOG.md, https://raw.githubusercontent.com/dubzzz/fast-check/v5.0.1/packages/fast-check/src/check/runner/assert.ts
+- UPDATED: skills/mutation-testing-stryker — new "Upgrading to Stryker 10" section (new `CallExpression` and `BitwiseOperator` mutators move the score, so re-baseline; Node 22+; partial incremental results). Fixed the survivor-export Python snippet, which collected file entries instead of mutants. — https://raw.githubusercontent.com/stryker-mutator/stryker-js/v10.2.0/packages/instrumenter/CHANGELOG.md, https://raw.githubusercontent.com/stryker-mutator/stryker-js/master/packages/core/CHANGELOG.md
+- SKIPPED arXiv 2611.07051 (closed-loop evaluation of deployed LLM agents) — arxiv.org unreachable, so unverified; worth a retry. SKIPPED InfoQ Maestro + MCP article (reported as 2026-12-15) — only a search summary seen, and MCP flow generation is already in maestro-mcp-workflow — https://infoq.com/articles/building-mobile-test-automation-maestro. SKIPPED Maestro `--priority critical` — unreleased.
+
 ## 2026-12-21 (GMT+7)
 
 Domains researched (pinned first-party sources + web search): Playwright/web E2E (`@playwright/test` 1.66.1 already encoded 2026-12-19, next 1.67.0-alpha-2026-12-20 only; `@playwright/mcp` 0.0.88 already encoded; axe-core / `@axe-core/playwright` 4.14.1 unchanged. The Dec 2026 search returned only 1.65/1.66 summaries already covered). Maestro/mobile (CHANGELOG 2.14.0 already encoded 2026-12-15, Unreleased empty. The Dec 2026 search found nothing dated December; the Bitrise Maestro step (Nov 2026) is already in maestro-mobile CI docs).

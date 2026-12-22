@@ -7,7 +7,8 @@ description: |
   migration/refactor, finding edge cases in data transformations, or validating invariants
   (idempotency, schema compliance, referential integrity). Triggers on: "property-based testing",
   "fast-check", "hypothesis testing", "invariant testing", "fuzz API", "generative testing",
-  "shrinking test case", "API contract testing".
+  "shrinking test case", "API contract testing", "fast-check 5", "fast-check v5 migration",
+  "asyncProperty deprecated", "fc.assert not awaited".
 ---
 
 # Property-Based Testing for APIs
@@ -40,7 +41,7 @@ npm install --save-dev fast-check
 ### Schema-Aware Input Generator
 
 ```typescript
-import fc from 'fast-check';
+import * as fc from 'fast-check'; // v5 removed the default import; this form works on v4 and v5
 import { createUser, getUser } from './api';
 
 // Arbitraries (generators)
@@ -105,6 +106,41 @@ Counterexample: [{ name: 'a', email: 'b@c', age: 0 }]  ← shrunk from a 97-char
 ```
 
 No manual bisection — the minimal case is reported directly.
+
+### fast-check 5 (5.0.0 on 2026-12-16, 5.0.1 on 2026-12-17)
+
+`npm install fast-check` now installs v5. **Biggest risk: `fc.assert` always returns a Promise, even for a
+synchronous predicate.** A v4 sync test that never awaited it no longer fails at that line, so a broken
+invariant can go unnoticed or show up only as an unhandled rejection.
+
+```typescript
+// v4 style: on v5 the test function returns before the result is known
+test('sorted', () => { fc.assert(fc.property(arb, (xs) => isSorted(sort(xs)))); });
+
+// v5: always await (also harmless on v4)
+test('sorted', async () => { await fc.assert(fc.property(arb, (xs) => isSorted(sort(xs)))); });
+```
+
+After upgrading, search for every `fc.assert(` without `await` or `return`, enable
+`@typescript-eslint/no-floating-promises`, and break one invariant on purpose to confirm the suite goes red.
+
+| v4 | v5 |
+|---|---|
+| `import fc from 'fast-check'` | `import * as fc from 'fast-check'` (no default export) |
+| CommonJS bundle | ESM only |
+| `fc.property` (sync) / `fc.asyncProperty` (async) | `fc.property` for both; `asyncProperty` still works as a deprecated alias |
+| `{ timeout: 1000 }` | `{ plugins: [fc.timeout(1000)] }` |
+| `{ interruptAfterTimeLimit: 5000 }` | `{ plugins: [fc.interruptAfterTimeLimit(5000)] }` |
+| `fc.property(...).beforeEach(fn)` / `.afterEach(fn)` | `{ plugins: [fc.beforeEach(fn), fc.afterEach(fn)] }` |
+| `fc.check(...)`, `reporter` / `asyncReporter` params | removed; use a plugin's `onAllRunsComplete` |
+| `fc.sample`, `fc.statistics` | asynchronous, so await them |
+| `fc.infiniteStream` | `fc.iterator` |
+
+- **Interrupted runs pass by default.** `fc.interruptAfterTimeLimit(ms)` counts a run cut short before any
+  failure as a success, even below `numRuns`. Pass `{ failOnInterrupt: true }` when the run count matters.
+- `fc.timeout(ms)` fails a slow predicate but cannot stop it, so in-flight API calls keep running.
+- Requires Node.js >= 22.12.0; the README lists TypeScript >= 5.8. Not ready? Pin `fast-check@4`. The plugin
+  forms of `timeout` and `interruptAfterTimeLimit` exist since 4.10.0, so you can migrate those first.
 
 ## Hypothesis (Python)
 
@@ -175,4 +211,7 @@ npx vitest run --reporter=verbose  # see shrunk counterexamples in output
 - https://www.sachith.co.uk/property%E2%80%91based-testing-for-apis-migration-playbook-practical-guide-jun-4-2026/
 - https://fast-check.dev/docs/introduction/what-is-property-based-testing/
 - https://github.com/dubzzz/fast-check
+- https://raw.githubusercontent.com/dubzzz/fast-check/main/packages/fast-check/CHANGELOG.md (5.0.0, 5.0.1)
+- https://raw.githubusercontent.com/dubzzz/fast-check/v5.0.1/packages/fast-check/src/check/runner/assert.ts
+- https://fast-check.dev/docs/migration-guide/from-4.x-to-5.x/ (official guide, linked from the changelog)
 - https://hypothesis.readthedocs.io/en/latest/
