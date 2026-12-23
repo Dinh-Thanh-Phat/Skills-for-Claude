@@ -5,6 +5,14 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-23 (GMT+7)
+
+Domains researched (first-party sources + web search): Playwright/web E2E (`@playwright/test` 1.66.1, `@playwright/mcp` 0.0.88 and axe-core 4.14.1 unchanged; **playwright-bdd 10.0.0 NEW**, 2026-12-18). QA test design / unit-level mocking (**MSW 3.x**, 3.0.0 on 2026-09-28 and 3.0.13 on 2026-12-21, never encoded). Maestro (CHANGELOG 2.14.0 already encoded; Unreleased only has `--priority critical`). LLM testing (Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.14.0 unchanged).
+
+- UPDATED: skills/playwright-bdd-gherkin — fixed examples that could not work: `Given/When/Then/Before/After` are not exported by the package (use `createBdd()`), `bddgen` must run before `playwright test`, `After` has no `scenario` argument, `paths`/`require` replaced by `features`/`steps`. New v10 section: test locks, source maps, `--watch`/`lockFile`, `$step.skip` caveat, v9/v10 upgrade checklist; behavior-changing tags such as `@slow`. Checked against the 10.0.0 package types and official docs; examples NOT executed. — https://raw.githubusercontent.com/vitalets/playwright-bdd/main/docs/release-notes/v10.md, https://raw.githubusercontent.com/vitalets/playwright-bdd/main/CHANGELOG.md
+- UPDATED: skills/vitest-unit-testing — MSW example used the v1 `rest` API (removed in v2); rewritten for v3. Added the v3 trap: `onUnhandledRequest` renamed to `onUnhandledFrame`, old name ignored and falling back to `warn`. Found by comparing the 2.15.0 and 3.0.13 package source; NOT executed, and the official migration guide (mswjs.io) was unreachable. — https://registry.npmjs.org/msw/-/msw-3.0.13.tgz, https://raw.githubusercontent.com/mswjs/msw/main/README.md
+- SKIPPED Maestro and LLM testing — nothing new and verifiable. NOT REVIEWED (new versions seen, candidates for a later run): `@playwright/cli` 0.1.27, `@pact-foundation/pact` 17.1.6, garak 0.18.0, PyRIT 1.2.1.
+
 ## 2026-12-22 (GMT+7)
 
 Domains researched (first-party sources + web search): QA test design (widened the version check to tools the skills cover but recent entries did not list: **fast-check 5.0.0/5.0.1 NEW**, 2026-12-16/17, and **StrykerJS 10.2.0 NEW**, 2026-12-18, with 10.0.0 also never encoded). AI chatbot/LLM testing (Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.14.0 unchanged). Maestro (CHANGELOG 2.14.0 already encoded; Unreleased now lists `critical` for `--priority`). Playwright re-checked: 1.66.1, `@playwright/mcp` 0.0.88, axe-core 4.14.1 unchanged.

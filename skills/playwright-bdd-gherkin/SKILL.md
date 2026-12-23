@@ -7,7 +7,7 @@ description: >-
   parallelism, retries). Use when the team wants stakeholder-readable test scenarios, when moving
   from Selenium+Cucumber to Playwright, when acceptance tests must be written in Gherkin, or when
   coordinating QA with product owners who define acceptance criteria in plain language. Triggers on:
-  "BDD Playwright", "Gherkin Playwright", "Cucumber Playwright", "playwright-bdd", "Given When Then
+  "BDD Playwright", "Gherkin Playwright", "bddgen", "createBdd", "playwright-bdd v10", "Cucumber Playwright", "playwright-bdd", "Given When Then
   Playwright", "feature file Playwright", "acceptance tests Playwright", "BDD test design".
 ---
 
@@ -40,6 +40,8 @@ npm install -D @playwright/test playwright-bdd
 npx playwright install chromium   # if not already installed
 ```
 
+Examples below target **playwright-bdd 10** (2026-12-18): Node 20.18+ and Playwright 1.53+.
+
 ### playwright.config.ts
 
 ```typescript
@@ -47,9 +49,8 @@ import { defineConfig, devices } from '@playwright/test';
 import { defineBddConfig } from 'playwright-bdd';
 
 const testDir = defineBddConfig({
-  paths: ['features/**/*.feature'],  // .feature files
-  require: ['steps/**/*.ts'],         // step definitions
-  // importTestFrom: 'fixtures.ts',  // uncomment if using custom fixtures
+  features: 'features/**/*.feature',
+  steps: 'steps/**/*.ts',   // must also match the file that exports your custom `test`
 });
 
 export default defineConfig({
@@ -61,6 +62,9 @@ export default defineConfig({
   ],
 });
 ```
+
+`paths` / `require` / `import` are the pre-v7 names: still accepted, but deprecated. Since v7
+`importTestFrom` is normally unnecessary, because the custom `test` is detected from the `steps` files.
 
 ---
 
@@ -101,8 +105,11 @@ Feature: User Login
 
 ```typescript
 // steps/login.steps.ts
-import { Given, When, Then } from 'playwright-bdd';
+import { createBdd } from 'playwright-bdd';
 import { expect } from '@playwright/test';
+
+// Given/When/Then are NOT exported by the package; create them
+const { Given, When, Then } = createBdd();
 
 // Direct page access — Playwright fixtures available in steps
 Given('I am on the login page', async ({ page }) => {
@@ -149,8 +156,8 @@ Then('I should see an error message {string}', async ({ page }, message) => {
 Use Playwright fixtures to inject POM instances into step definitions:
 
 ```typescript
-// fixtures.ts — extend playwright-bdd's test with POM fixtures
-import { test as base } from 'playwright-bdd';
+// steps/fixtures.ts — extend playwright-bdd's test with POM fixtures
+import { test as base, createBdd } from 'playwright-bdd';
 import { LoginPage } from '../pages/LoginPage';
 import { DashboardPage } from '../pages/DashboardPage';
 
@@ -167,20 +174,14 @@ export const test = base.extend<Fixtures>({
     await use(new DashboardPage(page));
   },
 });
-```
 
-```typescript
-// playwright.config.ts — point defineBddConfig to the fixture file
-const testDir = defineBddConfig({
-  paths: ['features/**/*.feature'],
-  require: ['steps/**/*.ts'],
-  importTestFrom: 'fixtures.ts',   // use custom test with POM fixtures
-});
+// `test` must be exported (generated files import it); bind steps and hooks to it
+export const { Given, When, Then, Before, After } = createBdd(test);
 ```
 
 ```typescript
 // steps/login.steps.ts — use POM via fixture injection
-import { Given, When, Then } from 'playwright-bdd';
+import { Given, When, Then } from './fixtures';
 
 Given('I am on the login page', async ({ loginPage }) => {
   await loginPage.navigate();
@@ -201,7 +202,7 @@ Then('I should be redirected to the dashboard', async ({ dashboardPage }) => {
 
 ```typescript
 // steps/hooks.ts
-import { Before, After, BeforeAll, AfterAll } from 'playwright-bdd';
+import { Before, After } from './fixtures';   // from createBdd(test); BeforeAll/AfterAll too
 
 // Runs before each scenario — use for per-test setup
 Before(async ({ page }) => {
@@ -214,13 +215,16 @@ Before({ tags: '@auth' }, async ({ page, context }) => {
   await context.addCookies([{ name: 'auth', value: 'token', domain: 'example.com', path: '/' }]);
 });
 
-After(async ({ page }, scenario) => {
-  // Take screenshot on failure
-  if (scenario.result?.status === 'FAILED') {
-    await page.screenshot({ path: `screenshots/${scenario.pickle.name}.png` });
+// Hooks take ONE argument (fixtures); there is no Cucumber `scenario` argument. Use $testInfo.
+After(async ({ page, $testInfo }) => {
+  if ($testInfo.status !== $testInfo.expectedStatus) {
+    await $testInfo.attach('failure', { body: await page.screenshot(), contentType: 'image/png' });
   }
 });
 ```
+
+For plain failure screenshots prefer `use: { screenshot: 'only-on-failure' }`; the docs also recommend
+fixtures over hooks.
 
 ---
 
@@ -237,7 +241,10 @@ Scenario: Full checkout flow
 ```
 
 ```bash
-# Run only smoke tests
+# Generate only matching scenarios (Cucumber tag expression)
+npx bddgen --tags "@smoke and not @slow" && npx playwright test
+
+# Or filter already generated tests
 npx playwright test --grep @smoke
 
 # Exclude slow tests
@@ -247,23 +254,35 @@ npx playwright test --grep-invert @slow
 npx playwright test --grep "@smoke.*@auth"
 ```
 
+Some tags change behavior and are not just labels: `@only`, `@skip`/`@fixme`, `@fail`, `@slow` (**triples the
+timeout**), `@timeout:N`, `@retries:N`, `@mode:serial|parallel|default` (feature/outline only), `@lock:name`.
+
 ---
 
 ## Running tests
 
+⚠ `npx playwright test` alone does **not** regenerate tests. Without `bddgen` first, CI runs stale
+specs from `.features-gen/`, or finds none.
+
 ```bash
 # Generate Playwright tests from .feature files, then run
-npx playwright test
+npx bddgen && npx playwright test
 
-# UI mode with Gherkin scenarios visible
+# Local authoring: regenerate on change (v10), with UI mode in a second terminal
+npx bddgen --watch
 npx playwright test --ui
+
+# List step definitions nobody uses
+npx bddgen export --unused-steps
 
 # Run a specific feature
 npx playwright test --grep "User Login"
 
-# See the generated test files (playwright-bdd caches them in .features-gen/)
+# See the generated test files (git-ignore this folder)
 cat .features-gen/features/login.feature.spec.js
 ```
+
+`bddgen` deletes every `*.spec.js` in its output folder first, so never keep hand-written specs there.
 
 ---
 
@@ -275,13 +294,13 @@ project/
 │   ├── login.feature
 │   └── checkout.feature
 ├── steps/
+│   ├── fixtures.ts      # Custom test + createBdd(test) exports
 │   ├── login.steps.ts
 │   ├── checkout.steps.ts
 │   └── hooks.ts
 ├── pages/               # Page Object Model
 │   ├── LoginPage.ts
 │   └── DashboardPage.ts
-├── fixtures.ts          # Custom Playwright fixtures
 └── playwright.config.ts
 ```
 
@@ -295,7 +314,43 @@ project/
 - **Avoid implementation details in Gherkin.** No locators, no pixel coordinates, no UI IDs.
 - **Use `Background:` for shared context**, not repeated `Given` steps in each scenario.
 - **Prefer `Scenario Outline:` over copy-pasted scenarios** for data-driven cases.
-- **Tag deliberately.** At minimum: `@smoke`, `@regression`, `@slow`.
+- **Tag deliberately.** At minimum: `@smoke`, `@regression`. Use `@slow` only if you
+  also want the 3× timeout.
+
+---
+
+## playwright-bdd 10: what to adopt, what breaks
+
+**Lock shared resources instead of dropping to one worker** (Playwright 1.63+). Scenarios that share a lock
+name never run at the same time within one test run, across files, workers and projects:
+
+```typescript
+Given('the user settings are reset', { lock: 'user-settings' }, async ({ request }) => {
+  await request.post('/reset');
+});
+```
+
+Or tag the scenario `@lock:user-settings`. Gotchas: locks cover the whole test; in default/serial mode
+one may be held for the whole file; calling a step function from another step does not carry its lock
+over; separate CI shards are separate runs, so locks do not protect a backend shared between them.
+
+| Feature | Use | Watch out |
+|---|---|---|
+| `sourceMaps: true` | Reports point at `.feature` lines; run scenarios from the VS Code gutter | VS Code extension 1.1.20+ |
+| `lockFile: true` | Stops `--watch` or parallel agents rewriting specs mid-run | Clear stale locks with `npx bddgen clear-locks`; it also removes live ones |
+| `$step.attach()` | Evidence attached to the exact step | |
+| `$step.skip(cond, reason)` | Skips the rest of one step | Scenario can show **passed** in Playwright but skipped in Cucumber; never use it to hide a failure |
+| Step `{ timeout }` option | Limit one slow step | |
+| `{ bddExpr: true }` | Optional groups and inline choices, e.g. `{visible/hidden}` | Experimental; no IDE step navigation yet |
+
+**Upgrade checklist**
+- v10: Playwright 1.53+; `cucumberReporter('junit-modern')` → `'junit'`; remove `g`/`y` flags from step
+  regexes (now rejected).
+- v9: JUnit test case names changed to Cucumber style, which can break CI test-history matching (restore with
+  `nameFormat: 'playwright'`); the JSON reporter drops attachments unless `skipAttachments: false`; step
+  functions with too many arguments fail at generation.
+- Keep `missingSteps` at its default `'fail-on-gen'`. `'skip-scenario'` marks scenarios `fixme`, so a typo in a
+  step silently removes coverage.
 
 ---
 
@@ -315,3 +370,8 @@ project/
 - https://www.browserstack.com/guide/playwright-cucumber
 - https://medium.com/@sreekanth.parikipandla/playwright-bdd-with-typescript-a-practical-guide-to-fast-readable-e2e-tests-6bd1dca6b3d1
 - https://github.com/vitalets/playwright-bdd
+- https://raw.githubusercontent.com/vitalets/playwright-bdd/main/CHANGELOG.md
+- https://raw.githubusercontent.com/vitalets/playwright-bdd/main/docs/release-notes/v10.md (also v9.md, v7.md)
+- https://raw.githubusercontent.com/vitalets/playwright-bdd/main/docs/writing-steps/test-locks.md
+- https://raw.githubusercontent.com/vitalets/playwright-bdd/main/docs/writing-features/special-tags.md
+- https://registry.npmjs.org/playwright-bdd/-/playwright-bdd-10.0.0.tgz (exports and types)

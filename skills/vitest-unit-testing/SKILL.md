@@ -376,17 +376,27 @@ it('shows data after suspense resolves', async () => {
 ## MSW for Unit / Component Tests
 
 ```typescript
+// MSW 3 (Node 22.12+). On MSW 2, import http/HttpResponse from 'msw'.
 import { setupServer } from 'msw/node';
-import { rest } from 'msw';
+import { http, HttpResponse } from 'msw/http';
 
 const server = setupServer(
-  rest.get('/api/users', (_, res, ctx) => res(ctx.json([{ id: 1, name: 'Test' }])))
+  http.get('/api/users', () => HttpResponse.json([{ id: 1, name: 'Test' }]))
 );
 
-beforeAll(() => server.listen());
+// 'error' makes a request with no handler reject instead of reaching the real network
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 ```
+
+**Upgrading MSW**
+- v1 → v2: `rest.get(url, (req, res, ctx) => res(ctx.json(x)))` is gone; use `http.get` + `HttpResponse.json(x)`.
+- v2 → v3: `onUnhandledRequest` is now `onUnhandledFrame` (it also covers WebSockets). ⚠ The old name is
+  **ignored at runtime** and falls back to `'warn'`, so in plain JS, or when tests are not type-checked,
+  un-mocked requests stop failing the test. Search for it when upgrading:
+  `grep -rn onUnhandledRequest src tests`. Custom callbacks now receive `{ frame, defaults }`.
+- v3 no longer has the `msw/native` or `msw/core/*` entry points; use `msw/http`, `msw/graphql`, `msw/ws`.
 
 ## Fake Timers (`vi.useFakeTimers`)
 
@@ -418,5 +428,7 @@ it.each([
 ## Sources
 - Vitest docs: vitest.dev
 - Vitest vs Jest benchmark: vitest.dev/guide/comparisons
+- MSW README (v3 usage): https://raw.githubusercontent.com/mswjs/msw/main/README.md
+- MSW 3.0.13 and 2.15.0 package source (option rename, entry points): https://registry.npmjs.org/msw/-/msw-3.0.13.tgz, https://registry.npmjs.org/msw/-/msw-2.15.0.tgz
 - React Testing Library: testing-library.com/docs/react-testing-library/intro
 - claude-code-handbook vitest example: github.com/ThamJiaHe/claude-code-handbook
