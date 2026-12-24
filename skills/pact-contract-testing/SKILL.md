@@ -99,21 +99,36 @@ describe('Provider verification', () => {
 
 The Pact Broker is the central store for all contracts and verification results. PactFlow is the hosted/commercial version with SSO, teams, and a better UI.
 
+> **Install the official CLI first.** Since pact-js 13 the CLI is a separate package, so installing
+> `@pact-foundation/pact` alone does not provide these commands:
+>
+> ```bash
+> npm install --save-dev @pact-foundation/pact-cli   # 19.x; do not use --omit=optional (native binary)
+> ```
+>
+> **Never run bare `npx pact-broker` without it.** The unscoped npm name `pact-broker` is not Pact's:
+> it was registered on 2026-06-24 by an unrelated account. As of 2026-12-24 it is an empty placeholder
+> (no `bin`, no install scripts), but a later version could run code in a CI job that holds
+> `PACT_BROKER_TOKEN`. `--no-install` makes npx use only the locally installed CLI and fail otherwise.
+> In CLI 19 the hyphenated `pact-broker` command is deprecated; use `pact broker`.
+
 ```bash
 # Publish contracts after consumer CI passes
-npx pact-broker publish ./pacts \
+npx --no-install pact broker publish ./pacts \
   --broker-base-url $PACT_BROKER_URL \
   --broker-token $PACT_BROKER_TOKEN \
   --consumer-app-version $GIT_SHA \
-  --tag $BRANCH_NAME
+  --branch $BRANCH_NAME
 ```
 
 ```bash
 # Record that a version has been deployed (tell the broker what's in prod/staging)
-npx pact-broker record-deployment \
+npx --no-install pact broker record-deployment \
   --pacticipant orders-ui \
   --version $GIT_SHA \
-  --environment production
+  --environment production \
+  --broker-base-url $PACT_BROKER_URL \
+  --broker-token $PACT_BROKER_TOKEN
 ```
 
 ---
@@ -124,7 +139,7 @@ Before deploying, query the broker: has every consumer of `orders-api` successfu
 
 ```bash
 # Check if it's safe to deploy orders-api@$GIT_SHA to production
-npx pact-broker can-i-deploy \
+npx --no-install pact broker can-i-deploy \
   --pacticipant orders-api \
   --version $GIT_SHA \
   --to-environment production \
@@ -141,10 +156,12 @@ Add to your CI/CD pipeline as a gate step after provider tests and before the de
 # GitHub Actions excerpt
 - name: Check contract compatibility
   run: |
-    npx pact-broker can-i-deploy \
+    npx --no-install pact broker can-i-deploy \
       --pacticipant ${{ env.SERVICE_NAME }} \
       --version ${{ github.sha }} \
-      --to-environment staging
+      --to-environment staging \
+      --broker-base-url "$PACT_BROKER_URL" \
+      --broker-token "$PACT_BROKER_TOKEN"
   env:
     PACT_BROKER_URL: ${{ secrets.PACT_BROKER_URL }}
     PACT_BROKER_TOKEN: ${{ secrets.PACT_BROKER_TOKEN }}
@@ -153,6 +170,15 @@ Add to your CI/CD pipeline as a gate step after provider tests and before the de
   if: success()
   run: ./scripts/deploy.sh staging
 ```
+
+---
+
+## Version Notes (pact-js 16 → 17.1.6)
+
+- **17.0:** Node 22+ required (Node 20 dropped).
+- **16.0:** `Pact` / `Matchers` now mean the V4 / V3 APIs; the old ones are `PactV2` / `MatchersV2`. The explicit `PactV3` / `MatchersV3` imports above are unaffected.
+- **17.1.5:** `verifyProvider()` rejects when no pact source is set (`pactUrls`, `pactBrokerUrl` or `PACT_BROKER_BASE_URL`). If a provider job goes red on this upgrade, check for an unset variable.
+- **17.1.5:** matcher format regexes are stricter, so example dates and times that used to pass may be rejected.
 
 ---
 
@@ -175,7 +201,7 @@ Add to your CI/CD pipeline as a gate step after provider tests and before the de
 - [ ] Provider CI: fetch and verify all consumer contracts → publish results to broker
 - [ ] Both pipelines: call `can-i-deploy` before deploy step; fail the build if it returns non-zero
 - [ ] Post-deploy: call `record-deployment` so the broker's environment model stays accurate
-- [ ] Tag contracts with branch names so feature branches don't block main deployments
+- [ ] Publish contracts with `--branch` so feature branches don't block main deployments
 
 ---
 
@@ -213,3 +239,6 @@ Add to your CI/CD pipeline as a gate step after provider tests and before the de
 - [Contract Testing for Microservices: A Practical Guide 2026 — Total Shift Left](https://totalshiftleft.ai/blog/contract-testing-for-microservices)
 - [can-i-deploy — Pact Docs](https://docs.pact.io/pact_broker/can_i_deploy)
 - [Pact Contract Testing Complete Guide 2026 — QA Skills](https://qaskills.sh/blog/pact-contract-testing-complete-guide-2026)
+- [pact-js 17.1.6 changelog and migration guide (npm package)](https://registry.npmjs.org/@pact-foundation/pact/-/pact-17.1.6.tgz)
+- [@pact-foundation/pact-cli 19.0.1 (npm package README)](https://registry.npmjs.org/@pact-foundation/pact-cli/-/pact-cli-19.0.1.tgz)
+- [npm registry record for the unrelated `pact-broker` name](https://registry.npmjs.org/pact-broker)

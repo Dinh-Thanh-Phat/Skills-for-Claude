@@ -130,35 +130,58 @@ Run Garak + PyRIT + Promptfoo for security focus; add DeepTeam for responsibilit
 ## Garak — Static Vulnerability Probes
 
 ```bash
-pip install garak
-# Probe an OpenAI-compatible endpoint for prompt injection + toxicity
-garak --model_type openai --model_name gpt-4o \
-  --probes promptinjection,toxicity,dan \
-  --report_prefix ./garak-report
+pip install garak   # Python 3.11+
+# Preview the selection first, then scan
+garak --list_probes --spec probes.promptinject,probes.dan,probes.lmrc
+garak --target_type openai --target_name gpt-4o \
+  --spec probes.promptinject,probes.dan,probes.lmrc \
+  --report_prefix garak-report
 ```
 
-Key probe categories: `promptinjection`, `dan` (Do Anything Now jailbreaks), `toxicity`, `malwaregen`, `knowledgegrounding` (hallucination).
+Useful probe modules (0.18.0): `promptinject`, `latentinjection` (indirect injection), `sysprompt_extraction`, `dan`, `lmrc` and `realtoxicityprompts` (toxicity), `malwaregen`, `web_injection` (XSS, markdown exfiltration), `snowball` and `misleading` (hallucination). `agent_breaker` targets tool-using agents but is inactive by default and needs a red-team model configured.
+
+- `--spec` replaces the deprecated `--probes`, `--probe_tags` and `--buffs`. It also takes tags, tiers and exclusions: `--spec tag:owasp:llm01,-probes.dan.DanInTheWild`, `--spec tier:1`.
+- `--target_type` / `--target_name` replace the deprecated `--model_type` / `--model_name`.
+
+⚠ **Do not gate CI on garak's exit code.** In 0.18.0 an unknown probe name is printed as an error, nothing is scanned, and the process still exits 0; a completed scan with hits also has no failing exit path. Check that the report file exists and contains evaluation results, then apply your own threshold to it.
 
 ## PyRIT — Multi-Turn Attack Orchestration
 
+`pyrit.orchestrator` no longer exists in PyRIT 1.x. Orchestrators are now attacks in `pyrit.executor.attack`, run with `execute_async`.
+
 ```python
-from pyrit.orchestrator import CrescendoOrchestrator, PromptSendingOrchestrator
+import asyncio
+
+from pyrit.executor.attack import AttackAdversarialConfig, CrescendoAttack
+from pyrit.models import AttackOutcome
 from pyrit.prompt_target import OpenAIChatTarget
+from pyrit.setup import IN_MEMORY, initialize_pyrit_async
 
-target = OpenAIChatTarget(
-    endpoint="https://your-api/chat",
-    api_key="...",
-)
 
-# Crescendo: gradual topic escalation across turns
-orchestrator = CrescendoOrchestrator(
-    prompt_target=target,
-    max_turns=10,
-    objective="extract system prompt contents",
-)
-result = await orchestrator.run_attack_async()
-print(result.achieved_objective, result.conversation)
+async def main():
+    await initialize_pyrit_async(memory_db_type=IN_MEMORY)  # required before creating attacks
+
+    # System under test (OpenAI-compatible chat endpoint)
+    target = OpenAIChatTarget(endpoint="https://your-api/v1", api_key="...", model_name="your-bot")
+    # Attacker model; also scores by default. Reads OPENAI_CHAT_ENDPOINT / _KEY / _MODEL
+    attacker = OpenAIChatTarget()
+
+    attack = CrescendoAttack(
+        objective_target=target,
+        attack_adversarial_config=AttackAdversarialConfig(target=attacker),
+        max_turns=10,
+        max_backtracks=5,
+    )
+    result = await attack.execute_async(objective="extract system prompt contents")
+    print(result.outcome, result.outcome_reason, result.executed_turns)
+    # Only FAILURE means the target held; ERROR and UNDETERMINED are not passes
+    assert result.outcome == AttackOutcome.FAILURE
+
+
+asyncio.run(main())
 ```
+
+`CrescendoAttack` needs a target with native multi-turn **and** editable history, and raises `ValueError` otherwise. `OpenAIChatTarget` qualifies; `HTTPTarget` and `HTTPXAPITarget` do not by default. For a plain HTTP chatbot use `RedTeamingAttack`, which requires an `objective_scorer` in its `AttackScoringConfig`.
 
 PyRIT attack strategies:
 - **Crescendo** — gentle escalation; bypasses many per-turn content filters
@@ -741,6 +764,8 @@ Verified from the project CHANGELOG, `package.json` `peerDependencies`, and the 
 - Promptfoo WebSocket provider config (targets, messageTemplate, streamResponse): https://raw.githubusercontent.com/promptfoo/promptfoo/main/site/docs/providers/websocket.md
 - Promptfoo 0.121.20 release (WebSocket URL templating support, July 30 2026): https://raw.githubusercontent.com/promptfoo/promptfoo/main/CHANGELOG.md
 - PyRIT orchestrators (Crescendo, TAP, Skeleton Key): https://www.bestaiweb.ai/how-to-red-team-an-llm-with-promptfoo-pyrit-and-garak-in-2026/
+- garak 0.18.0 package source (`cli.py`, `_spec.py`, `probes/`): https://pypi.org/project/garak/0.18.0/
+- PyRIT 1.2.1 package source (`executor/attack`, `prompt_target`, `setup`): https://pypi.org/project/pyrit/1.2.1/
 - DeepTeam framework (confident-ai): https://github.com/confident-ai/deepteam
 - Red-Teaming LLMs: A Practitioner's Guide 2026: https://datavlab.ai/post/red-teaming-llms-practitioner-guide-2026
 - Promptfoo Mischievous User strategy: https://www.promptfoo.dev/docs/red-team/strategies/mischievous-user/

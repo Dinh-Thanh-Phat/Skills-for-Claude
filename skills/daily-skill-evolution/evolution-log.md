@@ -5,6 +5,15 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-24 (GMT+7)
+
+Domains researched (first-party sources + web search): AI chatbot/LLM testing (**garak 0.18.0** and **PyRIT 1.2.1**, both listed as unreviewed yesterday; Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.14.0 unchanged). QA test design / contract testing (**pact-js 17.1.6**, **pact-cli 19.0.1**). Version check only: `@playwright/test` 1.66.1, `@playwright/mcp` 0.0.88, axe-core 4.14.1, Maestro 2.14.0 unchanged.
+
+- UPDATED: skills/pact-contract-testing — SECURITY: examples ran `npx pact-broker`, but that unscoped npm name was registered on 2026-06-24 by an account unrelated to Pact (currently an empty placeholder: no bin, no scripts). Replaced with the official `@pact-foundation/pact-cli` and `npx --no-install pact broker ...`. Also fixed CI and record-deployment examples that never passed the broker URL, switched `--tag` to `--branch`, and added pact-js 16 → 17.1.6 notes. — https://registry.npmjs.org/pact-broker, https://registry.npmjs.org/@pact-foundation/pact-cli/-/pact-cli-19.0.1.tgz, https://registry.npmjs.org/@pact-foundation/pact/-/pact-17.1.6.tgz, https://raw.githubusercontent.com/pact-foundation/pact-broker-cli/main/README.md
+- UPDATED: skills/llm-red-teaming — garak example named probes that do not exist (`promptinjection`, `toxicity`, `knowledgegrounding`); replaced with real modules and `--spec` / `--target_type` / `--target_name`. Added the trap that garak 0.18.0 exits 0 on an unknown probe. PyRIT example used the removed `pyrit.orchestrator`; rewritten for the 1.x attack API. — https://pypi.org/project/garak/0.18.0/, https://pypi.org/project/pyrit/1.2.1/
+- Checked by reading published package source; examples NOT executed. docs.pact.io was unreachable.
+- NOT REVIEWED (candidates for a later run): `@playwright/cli` 0.1.27, schemathesis 4.36.5, locust 2.48.0. Maestro `--priority critical` still unreleased.
+
 ## 2026-12-23 (GMT+7)
 
 Domains researched (first-party sources + web search): Playwright/web E2E (`@playwright/test` 1.66.1, `@playwright/mcp` 0.0.88 and axe-core 4.14.1 unchanged; **playwright-bdd 10.0.0 NEW**, 2026-12-18). QA test design / unit-level mocking (**MSW 3.x**, 3.0.0 on 2026-09-28 and 3.0.13 on 2026-12-21, never encoded). Maestro (CHANGELOG 2.14.0 already encoded; Unreleased only has `--priority critical`). LLM testing (Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.14.0 unchanged).
