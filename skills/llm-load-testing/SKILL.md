@@ -31,59 +31,83 @@ LLM API performance differs from standard REST APIs: the response streams token-
 |------|-------------|----------|
 | **Gatling** | Native | Best choice — built-in SSE, Scala/Java DSL, precise percentile reporting |
 | **Locust** | Custom (geventhttpclient) | ML teams in Python; cap at ~500 concurrent for SSE |
-| **k6** | Via `xk6-sse` extension | Go-based, very efficient; needs custom build |
+| **k6** | Via `xk6-sse` community extension | Go-based, very efficient; recent k6 resolves `k6/x/sse` automatically, no custom build |
 
 ## Locust — LLM Streaming Load Test
 
 ```python
 # locustfile.py
 import json
+import os
+import random
 import time
 from locust import HttpUser, task, between
+
+API_KEY = os.environ["API_KEY"]
+MODEL = os.environ.get("LLM_MODEL", "gpt-4o")
 
 class LLMStreamingUser(HttpUser):
     wait_time = between(1, 3)
 
     @task
     def chat_completion(self):
-        prompt = self._sample_prompt()   # sample from real log distribution
         start = time.perf_counter()
-        first_token_time = None
-        token_count = 0
+        ttft_ms = None
+        done = False
+        stream_error = None
 
         with self.client.post(
             "/v1/chat/completions",
-            json={"model": "gpt-4o", "messages": [{"role": "user", "content": prompt}], "stream": True},
+            json={"model": MODEL, "messages": [{"role": "user", "content": self._sample_prompt()}], "stream": True},
             headers={"Authorization": f"Bearer {API_KEY}"},
             stream=True,
             catch_response=True,
         ) as response:
-            for line in response.iter_lines():
-                if not line or line == b"data: [DONE]":
+            # An explicit success() overrides Locust's own status check, so check first.
+            if response.status_code != 200:
+                response.failure(f"HTTP {response.status_code}")
+                return
+
+            # Default chunk_size=512 holds back small events when the server doesn't use chunked encoding.
+            for line in response.iter_lines(chunk_size=1):
+                if not line.startswith(b"data:"):
                     continue
-                if line.startswith(b"data: "):
-                    if first_token_time is None:
-                        first_token_time = time.perf_counter()
-                        ttft_ms = (first_token_time - start) * 1000
-                        # Custom metric — Locust events
-                        self.environment.events.request.fire(
-                            request_type="SSE", name="TTFT",
-                            response_time=ttft_ms, response_length=0
-                        )
-                    token_count += 1
+                data = line[5:].strip()
+                if data == b"[DONE]":
+                    done = True
+                    break
+                event = json.loads(data)
+                if event.get("error"):            # errors can arrive after a 200
+                    stream_error = event["error"]
+                    break
+                choices = event.get("choices") or []   # usage chunks have no choices
+                # The first chunk is usually role-only. Only real content counts as a token.
+                if ttft_ms is None and choices and choices[0].get("delta", {}).get("content"):
+                    ttft_ms = (time.perf_counter() - start) * 1000
 
             e2e_ms = (time.perf_counter() - start) * 1000
-            if e2e_ms > 30_000:
-                response.failure(f"E2E latency {e2e_ms:.0f}ms exceeds 30s")
+            # With stream=True Locust stops its clock at the headers. Report the full stream instead.
+            response.request_meta["response_time"] = e2e_ms
+
+            if stream_error:
+                response.failure(f"error event in stream: {stream_error}")
+            elif not done:
+                response.failure("stream ended without [DONE]")
+            elif ttft_ms is None:
+                response.failure("stream had no content")
+            elif e2e_ms > 30_000:
+                response.failure("E2E latency exceeds 30s")   # no number: it would split the failure stats
             else:
                 response.success()
 
+        if ttft_ms is not None:
+            self.environment.events.request.fire(
+                request_type="SSE", name="TTFT", response_time=ttft_ms, response_length=0
+            )
+
     def _sample_prompt(self):
-        # Sample from real prompt lengths — don't use fixed short prompts
-        import random
-        lengths = [50, 80, 120, 200, 350]   # token counts representative of production
-        n = random.choice(lengths)
-        return " ".join(["test"] * n)
+        # Replace with prompts sampled from production logs
+        return " ".join(["test"] * random.choice([50, 80, 120, 200, 350]))
 ```
 
 Run:
@@ -91,6 +115,20 @@ Run:
 locust -f locustfile.py --headless -u 50 -r 5 -t 10m --host https://api.example.com \
   --html report.html --csv results
 ```
+
+### False passes to check for in any streaming locustfile
+
+Each of these was reproduced on Locust 2.48.0 against a local mock SSE server:
+
+| Mistake | Result | Fix |
+|---|---|---|
+| Calling `response.success()` without checking the status | A server returning only HTTP 500 is reported as **0% failures**, exit code 0 | Check `status_code` before reading the stream |
+| Timing the first `data:` line | TTFT reads ~4 ms when the first real token arrives at ~300 ms, because the first chunk only carries the role | Wait for non-empty `delta.content` |
+| Trusting the built-in response time with `stream=True` | The clock stops at the headers (~4 ms for a ~560 ms stream) | Set `response.request_meta["response_time"]` |
+| `iter_lines()` with its default `chunk_size=512` | TTFT is ~100 ms too high when the server doesn't use chunked encoding | `iter_lines(chunk_size=1)`. It costs more client CPU, so watch for Locust's CPU warning and add workers |
+| Not checking for `[DONE]` or in-stream errors | Truncated answers count as successes | Fail unless `[DONE]` arrives. Adjust if your API ends streams differently |
+
+Before trusting a green run, point the locustfile at a stub that always returns 500 and confirm that it fails.
 
 ## Gatling — Native SSE Support
 
@@ -131,22 +169,27 @@ class LLMStreamingSimulation extends Simulation {
 ## k6 with xk6-sse Extension
 
 ```javascript
-// k6-llm-test.js  (requires: xk6 build --with github.com/phymbert/xk6-sse)
+// k6-llm-test.js  (recent k6 fetches k6/x/sse itself; older versions need an xk6 build)
 import sse from 'k6/x/sse';
 import { check } from 'k6';
+import { Rate, Trend } from 'k6/metrics';
+
+const ttft = new Trend('ttft', true);          // a threshold needs a metric that is declared and fed
+const streamOk = new Rate('stream_ok');
 
 export const options = {
   vus: 50,
   duration: '10m',
   thresholds: {
-    'ttft': ['p(95)<500'],           // 95% TTFT under 500ms
-    'http_req_failed': ['rate<0.01'],
+    ttft: ['p(95)<500'],
+    stream_ok: ['rate>0.99'],
   },
 };
 
 export default function () {
   const start = Date.now();
-  let firstToken = null;
+  let gotToken = false;
+  let done = false;
 
   const response = sse.open('https://api.example.com/v1/chat/completions', {
     method: 'POST',
@@ -154,12 +197,21 @@ export default function () {
     body: JSON.stringify({ model: 'gpt-4o', messages: [{ role: 'user', content: 'Ping' }], stream: true }),
   }, function (client) {
     client.on('event', (event) => {
-      if (firstToken === null && event.data !== '[DONE]') {
-        firstToken = Date.now() - start;
-        // Record as custom metric
+      if (!event.data) return;
+      if (event.data.trim() === '[DONE]') { done = true; return; }
+      const choice = (JSON.parse(event.data).choices || [])[0];
+      if (!gotToken && choice && choice.delta && choice.delta.content) {
+        gotToken = true;
+        ttft.add(Date.now() - start);
       }
     });
+    client.on('error', (e) => console.error(e.error()));
   });
+
+  streamOk.add(check(response, {
+    'status 200': (r) => r && r.status === 200,
+    'complete stream': () => gotToken && done,
+  }));
 }
 ```
 
@@ -220,10 +272,14 @@ jobs:
 # assert_slos.py
 import csv, sys
 with open(sys.argv[1]) as f:
-    for row in csv.DictReader(f):
-        if row['Name'] == 'TTFT':
-            p95 = float(row['95%'])
-            assert p95 < 500, f"TTFT p95={p95:.0f}ms exceeds 500ms SLO"
+    rows = {row["Name"]: row for row in csv.DictReader(f)}
+
+if "TTFT" not in rows:
+    sys.exit("No TTFT samples: every request failed or none ran")
+p95 = float(rows["TTFT"]["95%"])
+if p95 >= 500:
+    sys.exit(f"TTFT p95={p95:.0f}ms exceeds 500ms SLO")
+print(f"TTFT p95={p95:.0f}ms OK")
 ```
 
 ## Key Principles
@@ -240,4 +296,5 @@ with open(sys.argv[1]) as f:
 - https://latitude.so/blog/ultimate-guide-llm-load-testing
 - https://medium.com/@hiteshpara762/how-i-load-tested-a-conversational-ai-chatbot-agent-with-a-streaming-endpoint-c8e26e7a091b
 - https://blog.premai.io/load-testing-llms-tools-metrics-realistic-traffic-simulation-2026/
-- https://github.com/phymbert/xk6-sse
+- https://github.com/phymbert/xk6-sse (README and `examples/llm.js`; the k6 script above follows them but has not been executed here)
+- https://pypi.org/project/locust/2.48.0/ (the Locust script and CI gate were executed on this version against a local mock server)

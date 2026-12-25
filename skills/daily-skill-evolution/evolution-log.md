@@ -5,6 +5,15 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-25 (GMT+7)
+
+Domains researched (first-party packages + web search): Playwright/web E2E (**@playwright/cli 0.1.27**, listed as unreviewed yesterday) and AI chatbot/LLM testing (**locust 2.48.0**, also listed as unreviewed). Version check only, all unchanged: `@playwright/test` 1.66.1, `@playwright/mcp` 0.0.88, axe-core 4.14.1, playwright-bdd 10.0.0, MSW 3.0.13, fast-check 5.0.1, StrykerJS 10.2.0, pact-js 17.1.6, Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.14.0, garak 0.18.0, PyRIT 1.2.1, Maestro 2.14.0.
+
+- UPDATED: skills/llm-load-testing — the Locust example gave false passes: a server returning only HTTP 500 was reported as 0% failures, and the CI gate passed with no TTFT data. TTFT was timed on the role-only chunk (~4 ms instead of ~300 ms). Rewrote both scripts and EXECUTED them on Locust 2.48.0 against a local mock server (normal, 500, truncated, in-stream error, non-chunked). The k6 example had a `ttft` threshold with no such metric; rewritten from the xk6-sse README, NOT executed. — https://pypi.org/project/locust/2.48.0/, https://github.com/phymbert/xk6-sse
+- UPDATED: skills/playwright-cli-agent — `network` command no longer exists (use `requests`); added snapshot revisions/diffs, `find`, `route` options, recording, emulation, `--raw`/`--json`, WebMCP, and the 1.67 alpha dependency. Main commands run locally on 0.1.27. — https://registry.npmjs.org/@playwright/cli/-/cli-0.1.27.tgz
+- SKIPPED Maestro — nothing new released; `--priority critical` still unreleased.
+- NOT REVIEWED (candidates for a later run): schemathesis 4.36.5; the Gatling example in llm-load-testing, which uses a plain HTTP request rather than Gatling's SSE support.
+
 ## 2026-12-24 (GMT+7)
 
 Domains researched (first-party sources + web search): AI chatbot/LLM testing (**garak 0.18.0** and **PyRIT 1.2.1**, both listed as unreviewed yesterday; Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.14.0 unchanged). QA test design / contract testing (**pact-js 17.1.6**, **pact-cli 19.0.1**). Version check only: `@playwright/test` 1.66.1, `@playwright/mcp` 0.0.88, axe-core 4.14.1, Maestro 2.14.0 unchanged.
