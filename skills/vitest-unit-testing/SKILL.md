@@ -4,7 +4,8 @@ description: >-
   Vitest unit and component testing patterns for TypeScript/React projects. Use when writing unit
   tests, component tests, setting up Vitest, configuring coverage, or mocking modules with
   Vitest. Triggers on: "vitest", "unit test", "component test", "jest.mock", "vi.mock", "test
-  coverage", "React Testing Library", "viết unit test", "viết component test".
+  coverage", "React Testing Library", "viết unit test", "viết component test", "vitest 5",
+  "upgrade vitest", "vitest migration", "clearMocks", "vitest runs 0 tests".
 triggers:
   - "vitest"
   - "unit test"
@@ -37,7 +38,9 @@ Vitest is **~2.7x faster than Jest** — 500 tests in ~3s vs ~8s. Uses the same 
 ## Setup
 
 ```bash
-npm install -D vitest @vitest/ui @testing-library/react @testing-library/user-event jsdom
+# Vitest 5: Node 22.12+ and Vite 6.4+ (vite is a peer dependency; Yarn users must add it explicitly)
+npm install -D vitest vite @vitest/ui @vitest/coverage-v8 jsdom \
+  @testing-library/react @testing-library/user-event @testing-library/jest-dom
 ```
 
 ```typescript
@@ -64,6 +67,7 @@ export default defineConfig({
 
 ```typescript
 // tests/setup.ts
+import '@testing-library/jest-dom/vitest'; // toBeInTheDocument, toHaveTextContent, ...
 import { afterEach } from 'vitest';
 import { cleanup } from '@testing-library/react';
 
@@ -90,11 +94,12 @@ import { formatCurrency } from './formatCurrency';
 
 describe('formatCurrency', () => {
   it('formats VND correctly', () => {
-    expect(formatCurrency(100000)).toBe('100.000 ₫');
+    // Intl puts a NO-BREAK SPACE (U+00A0) before ₫; a normal space fails with an identical-looking diff
+    expect(formatCurrency(100000)).toBe('100.000\u00a0₫');
   });
 
   it('handles zero', () => {
-    expect(formatCurrency(0)).toBe('0 ₫');
+    expect(formatCurrency(0)).toBe('0\u00a0₫');
   });
 
   it('handles negative values', () => {
@@ -218,6 +223,10 @@ it('calls deleteUser and refreshes list', async () => {
 ## Testing Async Functions
 
 ```typescript
+// vi.mocked() only changes the type; without the stub, mockResolvedValueOnce "is not a function"
+beforeEach(() => { vi.stubGlobal('fetch', vi.fn()); });
+afterEach(() => { vi.unstubAllGlobals(); });
+
 it('fetches user data', async () => {
   vi.mocked(fetch).mockResolvedValueOnce({
     json: async () => ({ id: '1', name: 'Test User' }),
@@ -313,10 +322,10 @@ let users: User[];
 beforeEach(() => { users = []; });
 test('adds user', () => { users.push(newUser); expect(users).toHaveLength(1); });
 
-// ❌ Not cleaning up mocks — mock bleeds into next test
-vi.mock('./api');
-// ✅ Clean up explicitly if not using autoMocks
+// ❌ Expecting restoreAllMocks to clean vi.fn() / vi.mock() — it only undoes vi.spyOn
 afterEach(() => { vi.restoreAllMocks(); });
+// ✅ resetAllMocks also drops call history and overrides such as mockReturnValue('x')
+afterEach(() => { vi.resetAllMocks(); vi.restoreAllMocks(); });
 ```
 
 ---
@@ -324,12 +333,48 @@ afterEach(() => { vi.restoreAllMocks(); });
 ## Checklist — Before Submitting Unit Tests
 
 - [ ] Tests isolated — no shared mutable state between tests
-- [ ] Mocks cleared in afterEach (or `restoreAllMocks: true` in config)
+- [ ] Mocks reset between tests (config: `mockReset: true`, plus `restoreMocks: true` for spies)
 - [ ] Async tests use `await` (not `.then()` chains without return)
 - [ ] Testing behavior (what user sees) not implementation (internal state)
 - [ ] No snapshots for dynamic content
 - [ ] Coverage meets 80% threshold (`npx vitest run --coverage`)
 - [ ] Test names describe the scenario: `'returns empty array when no users found'`
+
+---
+
+## Upgrading to Vitest 5 (5.0.0 on 2026-09-03; checked on 5.1.2)
+
+**Check these first: they can turn CI green without testing anything, or quietly change what is measured.**
+
+| Change | What to do |
+|---|---|
+| `-t` matches names joined with `' > '`, not a space. `-t 'math adds'` now matches nothing, **skips every test and exits 0** | Use `-t 'math > adds'`, or `-t 'math.*adds'` (works on both). Check the passed count in CI |
+| `clearMocks` defaults to `true`: calls made at module level, in setup files or in `beforeAll` are erased before each test. `not.toHaveBeenCalled()` on such a call now passes wrongly | Trigger the call inside the test or `beforeEach` |
+| `toThrow('')` matches any error (v4: only an empty message) | Assert a real message, or `/^$/` for an empty one |
+| `coverage.include` / `exclude` match paths relative to the root, no longer "contains" | Compare the list of covered files before and after |
+| Glob coverage thresholds no longer inherit the top-level `perFile` | Set `perFile: true` on each glob |
+
+**These fail loudly:**
+
+- Un-awaited `expect(p).resolves` / `.rejects` / `toMatchFileSnapshot` fail the test (v4 only warned).
+- `vi.mock`, `vi.unmock` and `vi.hoisted` inside a function, `describe` or `test` throw. Move them to the top level, or use `vi.doMock`.
+- `expect.poll` rejects once `timeout` passes, even if a late attempt would succeed.
+- `test.sequential` / `describe.sequential` are removed; use `{ concurrent: false }`.
+- `bench` is no longer a top-level import; use `test('x', async ({ bench }) => { await bench('x', fn).run() })`.
+- Config is not looked up in parent folders: `cd pkg && vitest --config ../vitest.config.ts`.
+
+**CI and config:**
+
+- `json` and `junit` reporters write to `.vitest/json/output.json` and `.vitest/junit/output.xml` instead of stdout.
+  Update `| jq` pipes and artifact paths, or set `reporters: [['json', { stdout: true }]]`. An explicit `outputFile` still works.
+- Blob reports move to `.vitest/blob/` and the HTML report to `.vitest/index.html`. Add `.vitest` to `.gitignore`.
+- `VITEST_POOL_ID` / `VITEST_WORKER_ID` start at 1, not 0; check per-worker database names and ports.
+- Inline `test.projects` inherit the root config (`extends: true`), and arrays such as `setupFiles` are merged, so setup can run in projects that did not have it.
+- Fake timers also mock `Temporal` when it exists.
+- Browser mode: locators match exact text, and Vitest's own `toHaveTextContent` is strict equality (use
+  `toMatchTextContent` for partial or regex). The jest-dom matcher used with jsdom is a different one.
+
+Coming from v3 or older, apply the earlier migration guides first.
 
 ---
 
@@ -427,6 +472,7 @@ it.each([
 
 ## Sources
 - Vitest docs: vitest.dev
+- Vitest 5 migration guide (source at tag v5.1.2): https://raw.githubusercontent.com/vitest-dev/vitest/v5.1.2/docs/guide/migration/index.md
 - Vitest vs Jest benchmark: vitest.dev/guide/comparisons
 - MSW README (v3 usage): https://raw.githubusercontent.com/mswjs/msw/main/README.md
 - MSW 3.0.13 and 2.15.0 package source (option rename, entry points): https://registry.npmjs.org/msw/-/msw-3.0.13.tgz, https://registry.npmjs.org/msw/-/msw-2.15.0.tgz

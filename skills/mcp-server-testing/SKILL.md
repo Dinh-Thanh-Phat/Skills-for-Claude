@@ -11,7 +11,8 @@ description: >-
   on: "test MCP server", "MCP Inspector", "mcp-inspector --cli", "MCP conformance", "test my mcp
   tool", "tool poisoning", "token passthrough mcp", "InMemoryTransport", "FastMCP test", "MCP
   server CI", "MCP Inspector v2", "inspector v1 to v2", "mcp oauth ci", "--use-stored-auth",
-  "--wait-for-auth", "mcp inspector oauth fixture".
+  "--wait-for-auth", "mcp inspector oauth fixture", "@modelcontextprotocol/conformance",
+  "expected-failures baseline", "mcp load test", "MCPServer test", "--protocol-era".
 ---
 
 # Testing MCP Servers
@@ -24,16 +25,45 @@ Fastest feedback loop: connect a `Client` straight to the server object in the s
 
 **Python SDK:**
 ```python
-async with Client(mcp) as client:
-    result = await client.call_tool("add", {"a": 1, "b": 2})
-    assert result.data == 3
+# Official SDK v2 (checked on mcp 2.4.1). FastMCP 1.x's server class is now MCPServer.
+import pytest
+from mcp import Client
+from mcp.server import MCPServer
+
+mcp = MCPServer("demo")
+
+@mcp.tool()
+def add(a: int, b: int) -> int:
+    """Add two integers."""
+    return a + b
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+@pytest.mark.anyio
+async def test_add():
+    async with Client(mcp, raise_exceptions=True) as client:
+        result = await client.call_tool("add", {"a": 1, "b": 2})
+        assert result.is_error is False
+        assert result.structured_content == {"result": 3}
+
+        bad = await client.call_tool("add", {"a": "x", "b": 2})
+        assert bad.is_error is True          # returned, NOT raised
 ```
+
+- `result.data` belongs to the separate `fastmcp` package; on the official SDK it does not exist.
+- A crashing tool, bad arguments and an unknown tool all come back as `is_error=True`, even with
+  `raise_exceptions=True`. `pytest.raises` will not catch them, and a test that never checks `is_error` can miss them.
+- An unexpected exception is reported to the client only as `Error executing tool <name>`. Assert that internal
+  details do not leak; raise `ToolError` when the message is meant for the caller.
+- `Client(mcp)` picks the protocol version itself. Pin `mode="legacy"` to test sampling or elicitation push.
 
 **TypeScript SDK** uses the equivalent `InMemoryTransport` pair — connect a client and server transport to each other in-process instead of spawning a child. Use this tier for the bulk of your suite: assert on tool output shape, error responses for bad input, and resource/prompt content, all in milliseconds with no process spawn.
 
 ## Layer 2 — MCP Inspector: Interactive + Scriptable CLI
 
-`@modelcontextprotocol/inspector` is the official dev tool for exercising a server end-to-end, over its real transport (stdio or HTTP), as three interfaces from one package. **As of v2.0.0 (July 28, 2026) this is a ground-up rewrite** — same package name and `npx` entry point, but the CLI surface changed in ways that silently break naive CI scripts (see "V2 CLI Gotchas" below). v1 is deprecated (security fixes only); pin `npx @modelcontextprotocol/inspector@v1-latest` if you must stay on it. v2 requires Node `>=22.19.0`.
+`@modelcontextprotocol/inspector` is the official dev tool for exercising a server end-to-end, over its real transport (stdio or HTTP), as three interfaces from one package. **As of v2.0.0 (July 28, 2026) this is a ground-up rewrite** — same package name and `npx` entry point, but the CLI surface changed in ways that silently break naive CI scripts (see "V2 CLI Gotchas" below). v1 is deprecated (security fixes only); pin `npx @modelcontextprotocol/inspector@v1-latest` if you must stay on it. v2.14+ requires Node `^22.23.4 || ^24.22.1 || >=26.12.1`.
 
 ```bash
 npx @modelcontextprotocol/inspector          # web UI — manual exploration
@@ -81,20 +111,42 @@ npx @modelcontextprotocol/inspector --cli node build/index.js \
 | Code | Meaning |
 |------|---------|
 | 0 | Success |
-| 1 | Usage / unexpected error |
+| 1 | Usage / unexpected error, including a `--tool-arg` value of the wrong type |
 | 2 | No MCP app found |
 | 3 | Authentication required |
 | 4 | Server unreachable |
-| 5 | Tool error or not found |
+| 5 | Tool error, tool not found, or a JSON-RPC error from the server |
+| 6 | `--strict` found an error-severity schema portability problem |
+| 7 / 8 / 9 / 13 | `--verify` on skills: violation / incomplete check / no digests / empty catalog |
+| 10 | A `--load` threshold was breached |
+| 11 | Rate limited (HTTP 429) |
+| 12 | OAuth destination guard refused a URL |
+| 14 | A stdio server never started (missing binary, or it exited early) |
 
 Non-zero exits also write a JSON error envelope to stderr (`code`, `message`, `status`, `url`) — assert on that envelope rather than screen-scraping human text.
+
+**Negative tests need `--tool-args-json`.** `--tool-arg a=x` for an integer is rejected by the Inspector itself
+(exit 1, code `usage`), so the server is never tested. `--tool-args-json '{"a":"x","b":2}'` reaches the server,
+which should answer with exit 5.
+
+**Test both protocol eras.** An ad-hoc target uses the legacy handshake by default (negotiated `2025-11-25` in our
+check). Add `--protocol-era modern` to exercise the stateless `2026-07-28` protocol.
+
+**Load-test one tool** (exits 10 on a breach):
+```bash
+npx @modelcontextprotocol/inspector --cli node build/index.js \
+  --method tools/call --tool-name add --tool-arg a=1 b=2 \
+  --load --load-requests 500 --load-concurrency 10 \
+  --load-max-error-rate 0 --load-max-p95 300 --format json
+```
+Always set `--load-max-error-rate`: without a threshold, a run where 100% of calls failed still exits 0.
 
 For a fleet of servers or repeatable presets (fixtures for tools/resources/prompts/OAuth flows), use `--config path/to/config.json --server <name>` instead of ad-hoc args — this is how you turn a manual Inspector session into a versioned, CI-checked-in test fixture. **`--config` is read-only** in v2 — it errors if the file is missing and the Inspector never writes to it, which is what you want for a checked-in CI fixture. `--catalog <path>` is the separate, writable-by-the-Inspector variant (auto-created/seeded if missing, editable from the web UI) — reach for it only when you want the Inspector itself to manage the server list. The two flags are mutually exclusive with each other and with an ad-hoc target.
 
 ### V2 CLI Gotchas for CI (breaking changes from v1, verified against the v1→v2 migration guide)
 
-- **The target must come first, with no flags in between, or it's silently dropped.** v2 reads the leading run of non-dash tokens as the server target; the first `--flag` ends that run. `--cli node build/index.js --method tools/list` works; `--cli --method tools/list node build/index.js` does **not** error — it silently discards the target and falls back to your default catalog, so the check appears to pass while quietly running against the wrong server. Always put the target (command or URL) immediately after `--cli`, before any other flag.
-- **`--` reverses meaning under `--cli`.** On the web/TUI clients, everything after `--` goes to the target (same as v1). Under `--cli` it's the opposite: everything *before* `--` is the target (and its own flags), everything *after* is the Inspector's own options — e.g. `mcp-inspector --cli node build/index.js --server-flag -- --method tools/list`. Needed only when the target itself takes dash-prefixed flags.
+- **Before v2.11, the target must come first or it's silently dropped.** v2.11+ accepts either order (checked on 2.20.0); target-first is safe everywhere. Those earlier releases read the leading run of non-dash tokens as the server target; the first `--flag` ends that run. `--cli node build/index.js --method tools/list` works; `--cli --method tools/list node build/index.js` does **not** error — it silently discards the target and falls back to your default catalog, so the check appears to pass while quietly running against the wrong server. Put the target (command or URL) immediately after `--cli`, and pin the Inspector version in CI.
+- **`--` reverses meaning under `--cli`.** On the web/TUI clients, everything after `--` goes to the target (same as v1). Under `--cli` it's the opposite: everything *before* `--` is the target (and its own flags), everything *after* is the Inspector's own options — e.g. `mcp-inspector --cli node build/index.js --server-flag -- --method tools/list`. Before v2.11 this was needed whenever the target took dash-prefixed flags; from v2.11 a flag the Inspector does not define reaches the server without it.
 - **A failing tool call now exits non-zero.** v1 exited `0` even when a `tools/call` came back `isError: true` (the RPC succeeded even though the tool failed). v2 exits `5` for `isError: true` or a not-found tool. A CI step chaining `inspector --cli … --method tools/call … && next-step` that silently continued past a failing tool in v1 will now correctly stop in v2 — expect this to surface as "v2 broke my pipeline" the first time it catches a real, previously-masked failure. Parse the failure via `2>&1 | tail -1 | jq .error`, not by matching stdout prose.
 - **Ambiguous URLs no longer guess a transport.** With no `--transport`, v2 infers it *only* from an exact `/mcp` or `/sse` URL path suffix; anything else (including a trailing slash) now errors with `Transport type not specified and could not be determined from URL`, where v1 silently fell back to SSE. Pass `--transport http` or `--transport sse` explicitly for any server whose URL doesn't end in one of those two suffixes.
 - **New CLI-only methods**: `initialize` (connect-only probe returning `serverInfo`/`protocolVersion`/`capabilities`/`instructions` — a cheap connectivity smoke test), `servers/list` / `servers/show` (read the catalog/config without connecting to anything, redacting secret-bearing fields).
@@ -127,6 +179,33 @@ mcp-inspector --cli --transport http --server-url https://api.example/mcp \
 
 **Step-up mid-session**: when a tool call needs broader scope than the current token grants, the CLI prompts on stderr (`Proceed with step-up authorization? [y/N]`) rather than failing outright — a piped `echo y |` answers it, but the line must be newline-terminated or the prompt times out waiting for a flush. For unattended CI, prefer having the required scopes already on the stored token over relying on an automated step-up answer.
 
+## Protocol Conformance — `@modelcontextprotocol/conformance`
+
+The MCP project publishes an official conformance runner (checked on 0.2.0). It connects to a **running HTTP server**:
+
+```bash
+npx @modelcontextprotocol/conformance@0.2.0 list --server                       # scenarios and their spec versions
+npx @modelcontextprotocol/conformance@0.2.0 server --url http://localhost:3000/mcp --scenario tools-list
+npx @modelcontextprotocol/conformance@0.2.0 server --url http://localhost:3000/mcp --spec-version 2025-11-25
+npx @modelcontextprotocol/conformance@0.2.0 server --url http://localhost:3000/mcp --requirements 2026-07-28
+```
+
+**Do not gate an ordinary server on the full run.** Many scenarios call fixture tools, resources and prompts that an
+SDK's test server is expected to provide (e.g. `test_missing_capability`), so a healthy one-tool server failed most of
+them. Pick scenarios that do not need fixtures. These ran cleanly against a plain server: `tools-list`, `caching`,
+`http-header-validation`, `dns-rebinding-protection`, `server-initialize`. `tools-list` also fails tools that have no description.
+
+**Known failures** go in a YAML baseline passed with `--expected-failures`:
+```yaml
+server:
+  - server-stateless:sep-2575-missing-capability-http-400   # one check
+  # - tools-call-image                                      # or a whole scenario
+```
+- An unlisted failure exits 1, and so does a listed entry that now passes (stale baseline).
+- With a baseline file, **warnings count too**: SHOULD-level warnings were reported as unexpected failures until listed.
+- With no `--spec-version`, only the latest release (`2026-07-28`, stateless) is tested. Servers on the older
+  `initialize` handshake need `--spec-version 2025-11-25`.
+
 ## Layer 3 — Schema-Drift and Security Checks
 
 **Schema drift**: a tool's declared JSON-schema input contract silently diverging from what the handler actually accepts/returns breaks LLM tool routing without touching business logic. Snapshot `tools/list` output (via `--format json`) in CI and diff it against a committed baseline — any unreviewed shape change should fail the build, the same discipline `playwright-snapshot-parser` applies to UI snapshots.
@@ -143,7 +222,7 @@ Token handling additionally requires expiration/rotation enforcement on the serv
 
 - **Not** `playwright-mcp-server` / `maestro-mcp-workflow` — those document *consuming* a first-party MCP server as an automation tool. This skill is for testing an MCP server (yours, or a third party's) as the thing under test.
 - **Not** `llm-red-teaming` — that skill red-teams an LLM/chatbot's *conversational* output (jailbreaks, prompt injection into the model). MCP server testing is protocol/contract/transport-level, closer to API testing than to LLM-judge evaluation, though the two overlap where a tool-poisoning payload is itself a prompt-injection vector.
-- **Not** a conformance certification — as of this writing the MCP spec's official conformance test-suite is roadmapped but not yet shipped; Inspector's CLI mode is the closest available tool for protocol-level checks today.
+- **Not** a certification — passing selected conformance scenarios shows those behaviours match the spec, not that the server is correct or safe.
 
 ## Sources
 - https://github.com/modelcontextprotocol/inspector
@@ -151,4 +230,6 @@ Token handling additionally requires expiration/rotation enforcement on the serv
 - https://raw.githubusercontent.com/modelcontextprotocol/inspector/main/docs/v1-to-v2-migration.md
 - https://github.com/modelcontextprotocol/inspector/releases
 - https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/main/README.md
+- https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/main/docs/get-started/testing.md
+- https://raw.githubusercontent.com/modelcontextprotocol/conformance/main/README.md
 - https://labs.cloudsecurityalliance.org/agentic/agentic-mcp-security-best-practices-v1/
