@@ -8,7 +8,8 @@ description: |
   (idempotency, schema compliance, referential integrity). Triggers on: "property-based testing",
   "fast-check", "hypothesis testing", "invariant testing", "fuzz API", "generative testing",
   "shrinking test case", "API contract testing", "fast-check 5", "fast-check v5 migration",
-  "asyncProperty deprecated", "fc.assert not awaited".
+  "asyncProperty deprecated", "fc.assert not awaited", "schemathesis", "OpenAPI fuzzing",
+  "function_scoped_fixture health check", "API failure baseline".
 ---
 
 # Property-Based Testing for APIs
@@ -150,13 +151,20 @@ pip install hypothesis pytest
 
 ```python
 from hypothesis import given, settings, strategies as st
+from fastapi.testclient import TestClient   # or your own HTTP client
 import pytest
+from app import app
+
+@pytest.fixture(scope="module")   # a default (function-scoped) fixture fails with FailedHealthCheck
+def client():
+    with TestClient(app) as c:
+        yield c
 
 @given(
     name=st.text(min_size=1, max_size=100),
     age=st.integers(min_value=0, max_value=130),
 )
-@settings(max_examples=200)
+@settings(max_examples=200, deadline=None)   # the default 200 ms deadline is flaky over HTTP
 def test_create_user_round_trip(client, name, age):
     resp = client.post('/users', json={'name': name, 'age': age})
     assert resp.status_code == 201
@@ -169,6 +177,67 @@ def test_create_user_round_trip(client, name, age):
 
 Hypothesis maintains a **database of found failures** between runs — previously discovered
 edge cases are always re-run first.
+
+The fixture is created once, not once per generated input, so data piles up across examples. Do not assert on
+totals such as "the list has 1 user"; look up the record the example just created.
+
+## Schemathesis — Fuzz an API From Its OpenAPI Schema
+
+Write no generators: Schemathesis reads the schema (OpenAPI, GraphQL or gRPC), sends valid and invalid requests, and
+chains calls such as create → delete → get. Checked on 4.36.5.
+
+```bash
+pip install schemathesis
+schemathesis run http://localhost:8000/openapi.json -H "Authorization: Bearer $TOKEN" -n 50 --seed 1
+schemathesis run /openapi.json --app app:app        # ASGI/WSGI app in-process, no server (4.34+)
+schemathesis explain ST301                          # what a failure code means
+```
+
+**Run it against a disposable environment only.** It really creates, changes and deletes data.
+
+**A missing or expired token can look like a pass.** When every response was 401, the run printed a warning and exited 0
+(with the 401 documented in the schema). Make warnings fail, in `schemathesis.toml`:
+
+```toml
+[warnings]
+fail-on = true
+```
+
+**Adopting it on an API that already fails:** record the current failures, then fail only on new ones.
+
+```bash
+schemathesis run "$URL" --baseline st-baseline.json --baseline-update   # once; exits 1, commit the file
+schemathesis run "$URL" --baseline st-baseline.json                     # CI; known failures no longer fail the run
+```
+
+A baseline hides real bugs, including 500s. Review each entry before committing it, and use `--baseline-prune` after fixes.
+
+Common first findings on a FastAPI app:
+
+| Code | Meaning | Usual action |
+|---|---|---|
+| ST101 | Server error (5xx) | Fix it |
+| ST103 | Status code not in the schema (e.g. 400 for a malformed body) | Document it |
+| ST201 | Invalid data accepted, e.g. `false` for an integer | Use strict types, or disable the check for that operation |
+| ST204 | Undeclared method does not return 405 (auth middleware answers 401 first) | Decide, or `--exclude-checks unsupported_method` |
+| ST301 | Deleted resource still readable | Fix it, or accept it if the soft delete is intended |
+
+Inside pytest:
+
+```python
+import schemathesis
+from app import app
+
+schema = schemathesis.openapi.from_asgi("/openapi.json", app)   # or from_url("http://...")
+
+@schema.parametrize()
+def test_api(case):
+    case.call_and_validate()
+
+TestStateful = schema.as_state_machine().TestCase               # the create → delete → get chains
+```
+
+It checks the API against its schema, not your business rules. Keep the hand-written properties above for those.
 
 ## Migration Playbook (adding PBT to existing API tests)
 
@@ -215,3 +284,6 @@ npx vitest run --reporter=verbose  # see shrunk counterexamples in output
 - https://raw.githubusercontent.com/dubzzz/fast-check/v5.0.1/packages/fast-check/src/check/runner/assert.ts
 - https://fast-check.dev/docs/migration-guide/from-4.x-to-5.x/ (official guide, linked from the changelog)
 - https://hypothesis.readthedocs.io/en/latest/
+- https://raw.githubusercontent.com/schemathesis/schemathesis/v4.36.5/CHANGELOG.md
+- https://pypi.org/project/schemathesis/4.36.5/ (CLI, baseline, warnings and pytest examples executed on this version against local FastAPI apps)
+- https://pypi.org/project/hypothesis/6.179.0/ (the Hypothesis example was executed on this version)

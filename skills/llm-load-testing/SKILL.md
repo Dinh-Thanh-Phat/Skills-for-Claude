@@ -6,7 +6,7 @@ description: >-
   targets, or before production launch of a streaming AI feature. Triggers on: "LLM load test",
   "chatbot performance test", "TTFT benchmark", "streaming API load", "time to first token", "LLM
   throughput", "SSE load test", "concurrent LLM users", "k6 LLM", "locust LLM", "LLM performance
-  SLO".
+  SLO", "gatling sse", "gatling LLM", "gatling slos".
 ---
 
 # LLM Load Testing
@@ -29,7 +29,7 @@ LLM API performance differs from standard REST APIs: the response streams token-
 
 | Tool | SSE Support | Best For |
 |------|-------------|----------|
-| **Gatling** | Native | Best choice — built-in SSE, Scala/Java DSL, precise percentile reporting |
+| **Gatling** | Native | Best choice — built-in SSE, Java/Kotlin/Scala/JS/TS SDKs, precise percentile reporting |
 | **Locust** | Custom (geventhttpclient) | ML teams in Python; cap at ~500 concurrent for SSE |
 | **k6** | Via `xk6-sse` community extension | Go-based, very efficient; recent k6 resolves `k6/x/sse` automatically, no custom build |
 
@@ -132,39 +132,63 @@ Before trusting a green run, point the locustfile at a stub that always returns 
 
 ## Gatling — Native SSE Support
 
-```scala
-// LLMLoadSimulation.scala
-import io.gatling.core.Predef._
-import io.gatling.http.Predef._
-import scala.concurrent.duration._
+Use `sse(...)`, not `http(...)`. A plain `http(...).post()` with `status().is(200)` reports one time for the whole
+response, so it has no TTFT, and it **passed** streams that were cut off or carried an error event after the 200.
 
-class LLMStreamingSimulation extends Simulation {
-  val httpProtocol = http
-    .baseUrl("https://api.example.com")
-    .header("Authorization", s"Bearer ${System.getenv("API_KEY")}")
+```java
+// src/test/java/LlmStreamingSimulation.java   (Gatling 3.17; run with: mvn gatling:test)
+import static io.gatling.javaapi.core.CoreDsl.*;
+import static io.gatling.javaapi.http.HttpDsl.*;
+import io.gatling.javaapi.core.*;
+import io.gatling.javaapi.http.*;
+import java.time.Duration;
 
-  val scn = scenario("LLM Chat Load")
-    .exec(
-      http("chat_stream")
-        .post("/v1/chat/completions")
-        .body(StringBody("""{"model":"gpt-4o","messages":[{"role":"user","content":"Explain RAG in 3 sentences."}],"stream":true}"""))
-        .asJson
-        .check(status.is(200))
-        // Capture first byte time — Gatling measures TTFB natively
-    )
+public class LlmStreamingSimulation extends Simulation {
+  static final String TOKEN = "$.data.choices[0].delta.content";
 
-  setUp(
-    scn.inject(
-      rampUsersPerSec(1).to(20).during(60.seconds),   // ramp up
-      constantUsersPerSec(20).during(600.seconds),     // sustained load
-    )
-  ).protocols(httpProtocol)
-   .assertions(
-     global.responseTime.percentile(95).lt(2000),      // E2E p95 < 2s
-     global.failedRequests.percent.lt(1),              // < 1% errors
-   )
+  HttpProtocolBuilder protocol = http.baseUrl(System.getenv("LLM_API_URL"))
+    .header("Authorization", "Bearer " + System.getenv("API_KEY"))
+    .sseSetCheckBuffer(5000, Duration.ofMinutes(2)); // keeps events that arrive before setCheck
+
+  ScenarioBuilder chat = scenario("LLM chat").exec(
+    sse("connect").post("/v1/chat/completions")
+      .body(StringBody("{\"model\":\"gpt-4o\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"Explain RAG in 3 sentences.\"}]}"))
+      .asJson()
+      .await(10).on(
+        sse.checkMessage("first token")
+          .matching(jsonPath(TOKEN).not(""))       // skips the role-only chunk
+          .check(jsonPath(TOKEN).exists())),
+    sse("wait for done").setCheck().await(60).on(
+      sse.checkMessage("done")
+        .matching(substring("[DONE]"))
+        .check(substring("[DONE]"))),
+    sse("close").close()
+  );
+
+  {
+    setUp(chat.injectOpen(
+        rampUsersPerSec(1).to(20).during(60),
+        constantUsersPerSec(20).during(600)))
+      .protocols(protocol)
+      .slos(
+        slo.request("connect").responseTime().percentile(95).lt(200),     // request sent -> headers
+        slo.request("first token").responseTime().percentile(95).lt(500), // headers -> first token
+        slo.request("done").successCount().gt(0), // fails when no stream ever completes
+        slo.requests().errorRatio().lt(1)
+      );
+  }
 }
 ```
+
+- **TTFT = `connect` + `first token`.** Gatling reports them as separate requests. A server that holds back its headers
+  until the model starts moves the delay into `connect` and leaves `first token` near 0 ms, so put a limit on both.
+- **Do not rely on `slo.group(...).duration()` in CI.** Open-source Gatling prints `[N/A] ... (evaluated by Gatling
+  Enterprise only)` and the run still passes. Look for `[N/A]` lines in the output.
+- `slos(...)` replaces `assertions(...)`, deprecated in 3.17.0. The old form still works and prints its replacement.
+- Event data that is JSON is parsed, so `$.data.choices[0]...` works. `[DONE]` is not JSON: `jsonPath("$.data")` never
+  matched it, so use `substring`.
+- `sseSetCheckBuffer` needs 3.16.1+. Without it, events that arrive before `setCheck` are not matched.
+- One virtual user sends one prompt here. Add a feeder for varied prompts so provider prompt caching does not flatter the result.
 
 ## k6 with xk6-sse Extension
 
@@ -298,3 +322,5 @@ print(f"TTFT p95={p95:.0f}ms OK")
 - https://blog.premai.io/load-testing-llms-tools-metrics-realistic-traffic-simulation-2026/
 - https://github.com/phymbert/xk6-sse (README and `examples/llm.js`; the k6 script above follows them but has not been executed here)
 - https://pypi.org/project/locust/2.48.0/ (the Locust script and CI gate were executed on this version against a local mock server)
+- https://raw.githubusercontent.com/gatling/gatling.io-doc/main/content/reference/script/sse/index.md (SSE checks and `sseSetCheckBuffer`)
+- https://repo1.maven.org/maven2/io/gatling/highcharts/gatling-charts-highcharts/3.17.0/ (the Gatling simulation was executed on this version, with a shorter load profile, against a local mock server: healthy, HTTP 500, truncated, in-stream error, late headers, slow first token)

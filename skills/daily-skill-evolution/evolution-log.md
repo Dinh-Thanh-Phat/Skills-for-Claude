@@ -5,6 +5,15 @@ Most recent at top.
 
 <!-- Entries appended below by the routine -->
 
+## 2026-12-27 (GMT+7)
+
+Domains researched (first-party packages + web search): QA test design / API testing (**schemathesis 4.36.5**, **hypothesis 6.179.0**) and AI chatbot/LLM load testing (**Gatling 3.17.0**), all listed as unreviewed yesterday. Maestro: searched, latest is still 2.14.0. Version check only, unchanged: `@playwright/test` 1.66.1, `@playwright/mcp` 0.0.88, `@playwright/cli` 0.1.27, axe-core 4.14.1, playwright-bdd 10.0.0, MSW 3.0.13, fast-check 5.0.1, StrykerJS 10.2.0, pact-js 17.1.6, Vitest 5.1.2, Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.14.0, garak 0.18.0, PyRIT 1.2.1, locust 2.48.0, mcp 2.4.1.
+
+- UPDATED: skills/llm-load-testing — the Gatling example used a plain HTTP request: no TTFT, and an equivalent Java version passed truncated streams and in-stream errors. Replaced with an SSE simulation in Java, EXECUTED on 3.17.0 with a shorter load profile against a local mock (healthy passes; HTTP 500, truncated, in-stream error, late headers and slow first token all fail). Also documents that open-source Gatling does not evaluate `slo.group(...).duration()`. — https://raw.githubusercontent.com/gatling/gatling.io-doc/main/content/reference/script/sse/index.md
+- UPDATED: skills/property-based-testing-api — the Hypothesis example failed with FailedHealthCheck when `client` is a normal function-scoped fixture; fixed and EXECUTED on 6.179.0. New Schemathesis section (CLI, baseline, pytest, common codes), including the trap that a run where every response is 401 exits 0. EXECUTED on 4.36.5 against local FastAPI apps, except `--baseline-prune`, `from_url` and GraphQL/gRPC support, which are from the CLI help and changelog. — https://raw.githubusercontent.com/schemathesis/schemathesis/v4.36.5/CHANGELOG.md
+- SKIPPED Maestro — nothing new released.
+- NOT REVIEWED (candidates for a later run): MCP Inspector 2.21.0 (released 2026-12-26; mcp-server-testing was checked on 2.20.0).
+
 ## 2026-12-26 (GMT+7)
 
 Domains researched (first-party packages + web search): QA test design / unit testing (**Vitest 5.x**, 5.0.0 on 2026-09-03 and 5.1.2 on 2026-11-25, never encoded) and AI / MCP server testing (**mcp Python SDK 2.4.1**, **MCP Inspector 2.20.0**, **@modelcontextprotocol/conformance 0.2.0**). Maestro: searched, nothing new released. Version check only, unchanged since yesterday: `@playwright/test` 1.66.1, `@playwright/mcp` 0.0.88, `@playwright/cli` 0.1.27, axe-core 4.14.1, playwright-bdd 10.0.0, MSW 3.0.13, fast-check 5.0.1, StrykerJS 10.2.0, pact-js 17.1.6, Promptfoo 0.128.0, DeepEval 4.3.7, DeepTeam 1.0.10, Ragas 0.4.4, strands-agents-evals 1.14.0, garak 0.18.0, PyRIT 1.2.1, locust 2.48.0, Maestro 2.14.0.
