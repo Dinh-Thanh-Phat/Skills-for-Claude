@@ -5,22 +5,39 @@ description: |
   mobile flows. Use when a team already uses Maestro for mobile and wants to add web E2E tests
   without adopting a second framework, or when writing cross-platform flows that span mobile and
   web. Triggers on: "maestro web", "maestro browser", "maestro desktop", "web flow maestro",
-  "maestro url", "maestro chromium", "single framework mobile and web", "maestro web testing".
+  "maestro url", "maestro chromium", "maestro headless", "--screen-size", "single framework mobile and web", "maestro web testing".
 ---
 
 # Maestro Web Browser Testing (Beta)
 
 Maestro 2.0 extends its declarative YAML syntax from mobile to desktop web browsers.
-The same commands (`tapOn`, `inputText`, `assertVisible`) work identically on Android, iOS,
-and Chromium. Teams with existing Maestro mobile flows can add web coverage with zero new syntax.
+The core commands (`tapOn`, `inputText`, `assertVisible`) also run in Chromium, but some mobile
+commands do nothing or fail on web (see the table). Behaviour below was checked on CLI 2.14.0.
 
-> **Status**: Beta — Chromium only; locale fixed to `en-US`; viewport not freely configurable.
+> **Status**: Beta — Chromium only; locale fixed to English; window size configurable only in headless mode.
+
+---
+
+## False Passes to Guard Against
+
+All of these exit 0 on 2.14.0:
+
+| Situation | What happens |
+|---|---|
+| `url:` without a scheme (`example.com`) | `launchApp` opens nothing and reports COMPLETED |
+| The URL returns 404 | `launchApp` reports COMPLETED (a refused connection does fail) |
+| A mobile flow (`appId: com.example.app`) runs in the browser session | `launchApp` is a no-op, so a launch-only flow is reported as **Passed**, also in JUnit |
+
+- **Follow every `launchApp` with an `assertVisible`** for something only the right page shows.
+- **Keep web and mobile flows in separate folders** and run them as separate commands. With no mobile device
+  connected, `maestro test --headless flows/` ran a mixed folder entirely in Chromium: `2/2 Flows Passed`,
+  the mobile flow in 67 ms.
 
 ---
 
 ## Flow Anatomy
 
-Replace `appId:` with `url:` — everything else is identical to a mobile flow.
+Replace `appId:` with `url:`, including the `https://` scheme.
 
 ```yaml
 # flows/web-search.yaml
@@ -31,7 +48,7 @@ url: https://example.com        # launches Chromium and navigates here
     text: "Search"
 - inputText: "Maestro web testing"
 - pressKey: Enter
-- assertVisible: ".*results.*"  # regex — .* means "contains"
+- assertVisible: ".*results.*"  # full-match regex: "results" alone does not match "12 results"
 - tapOn:
     text: "First Result"
 - assertVisible: "Welcome"
@@ -43,20 +60,21 @@ url: https://example.com        # launches Chromium and navigates here
 
 ## Commands Available on Web
 
-All standard Maestro commands work on web unless noted:
-
-| Command | Notes |
+| Command | On web (2.14.0) |
 |---|---|
-| `tapOn` | By text, id, or coordinates |
-| `inputText` | Clears field and types |
-| `pressKey` | `Enter`, `Backspace`, `Tab`, etc. |
-| `assertVisible` | Regex supported (`".*partial.*"`) |
-| `assertNotVisible` | |
-| `scroll` | Scrolls in a direction |
+| `tapOn` | By text, `id`, `css` or coordinates. `id` also matches `data-testid`; iframe content is visible |
+| `tapOn: {css: "button.cta"}` | Web-only selector; use when text and id are not stable |
+| `inputText` | **Appends** to the focused field. Use `eraseText` first to replace a value |
+| `pressKey` | **Only `Enter` and `Backspace`.** `Tab` and others fail the flow |
+| `assertVisible` / `assertNotVisible` | Full-match regex, so use `".*partial.*"` |
+| `scroll`, `back`, `takeScreenshot` | Work |
 | `openLink` | Navigate to a URL mid-flow |
-| `clearState: true` | Clears cookies/storage for the origin |
-| `runFlow` | Compose sub-flows exactly as on mobile |
-| `evalScript` | Run JavaScript — same engine |
+| `setDarkMode: enabled` | Emulates `prefers-color-scheme` |
+| `clearState` | Clears storage for the flow's origin |
+| `setOrientation`, `setPermissions`, `setAirplaneMode` | Accepted but do nothing, so they prove nothing |
+| `runFlow`, `evalScript` | Same as mobile |
+
+Links that open a new tab are followed: the next command runs in the new tab.
 
 ---
 
@@ -64,7 +82,8 @@ All standard Maestro commands work on web unless noted:
 
 ```yaml
 # Clear browser state before sensitive tests
-- clearState: true
+- clearState                    # no argument: `clearState: true` is a syntax error
+- launchApp
 
 # Or clear state on launchApp
 - launchApp:
@@ -75,23 +94,24 @@ State is cleared by **origin** (scheme + hostname + port), matching web storage 
 
 ---
 
-## Composing Mobile + Web Flows
+## Mobile + Web Journeys
 
-```yaml
-# flows/checkout-e2e.yaml — mobile app → web confirmation page
-appId: com.example.shop
----
-- launchApp
-- tapOn: "Buy Now"
-- runFlow: web-confirm.yaml     # switches to web context mid-flow
+One `maestro test` run drives one platform per flow. `runFlow` with a `url:` sub-flow does **not** switch a mobile
+flow to a desktop browser. Split the journey and pass data between the runs:
+
+```bash
+maestro test -p android flows/mobile/checkout.yaml
+maestro test --headless -e ORDER_ID="$ORDER_ID" flows/web/confirm.yaml   # get ORDER_ID from your API or test data
 ```
 
+Within web flows, a sub-flow's `url:` is not opened by itself either. Start the sub-flow with `launchApp`:
+
 ```yaml
-# flows/web-confirm.yaml
+# flows/web/confirm.yaml
 url: https://checkout.example.com
 ---
+- launchApp                       # without this, the previous page stays open
 - assertVisible: "Order Confirmed"
-- tapOn: "Download Receipt"
 ```
 
 ---
@@ -99,17 +119,16 @@ url: https://checkout.example.com
 ## Running Web Tests
 
 ```bash
-# Run a single web flow
-maestro test flows/web-search.yaml
-
-# Run all flows (mix of mobile + web) in a folder
-maestro test flows/
-
-# Run with Maestro Studio (visual inspection + autocomplete)
-maestro studio flows/web-search.yaml
+maestro test flows/web/search.yaml                       # visible browser
+maestro test --headless flows/web/                       # CI; default window is 1024x768
+maestro test --headless --screen-size 1920x1080 flows/web/
+maestro test --headless --format junit --output report.xml flows/web/
 ```
 
-Maestro Studio works on web flows and lets you click elements to generate YAML selectors.
+- `--screen-size` applies **only with `--headless`**. Chromium enforces a 500 px minimum width: `390x844` gave a
+  500 px page, so it cannot check phone layouts. Use Playwright device emulation for those.
+- Each Maestro release supports a range of Chrome versions (2.14.0: 156 to 158). Pin Chrome in CI, and upgrade
+  Maestro if web flows break right after a Chrome update.
 
 ---
 
@@ -131,16 +150,19 @@ Maestro Studio works on web flows and lets you click elements to generate YAML s
 | Limitation | Status |
 |---|---|
 | Browser engine | Chromium only (Firefox/Safari: not yet supported) |
-| Locale | Fixed to `en-US` |
-| Viewport size | Preset (limited configurability) |
+| Locale | Fixed to English (`navigator.language` is `en-US`) |
+| Viewport size | `--screen-size`, headless only, 500 px minimum width |
 | First-run setup | Downloads Chromium on first `launchApp` |
-| Multi-tab flows | Not yet supported |
+| Multi-tab flows | New tabs are followed automatically; no command to switch back was tested |
 | WebSocket / HAR inspection | Not available (use Playwright for this) |
 
 ---
 
 ## Sources
 
+- https://github.com/mobile-dev-inc/maestro/releases/tag/cli-2.14.0 (run locally against a test page)
+- https://raw.githubusercontent.com/mobile-dev-inc/maestro/main/maestro-client/src/main/java/maestro/drivers/CdpWebDriver.kt
+- https://raw.githubusercontent.com/mobile-dev-inc/maestro/main/CHANGELOG.md
 - https://docs.maestro.dev/get-started/supported-platform/web-browser
 - https://maestro.dev/insights/automate-web-ui-tests-maestro
 - https://maestro.dev/blog/introducing-maestro-2-0-0
