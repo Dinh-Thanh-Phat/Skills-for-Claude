@@ -31,28 +31,75 @@ These four bands are **hard, citable** — assert them. Don't invent other absol
 ## How to measure (no Lighthouse install needed)
 Run against a real page with Playwright; capture is OBSERVED evidence.
 
-1. **PRIMARY — native `PerformanceObserver` (CSP-proof, always works).** Inject via `addInitScript`
-   BEFORE navigation so it's armed at load. CDN script injection is often **blocked by the site's
-   Content Security Policy** (verified live: unpkg was blocked on a real site) — so don't rely on it.
+1. **PRIMARY: inject the `web-vitals` library with `addInitScript`.** The page's Content Security Policy
+   does not apply to init scripts, so no CDN is needed (`addScriptTag` from a CDN does get blocked by CSP).
+   `npm i -D web-vitals @playwright/test`, then:
+   ```ts
+   // web-vitals.ts
+   import { readFileSync } from 'node:fs';
+   import type { Page } from '@playwright/test';
+
+   type Vital = { name: string; value: number; rating: string; navigationType: string; navigationURL?: string };
+
+   export async function trackVitals(page: Page) {   // call BEFORE page.goto()
+     const lib = readFileSync('node_modules/web-vitals/dist/web-vitals.iife.js', 'utf8');
+     await page.addInitScript({ content: `${lib}
+       window.__vitals = [];
+       for (const fn of ['onLCP', 'onINP', 'onCLS', 'onTTFB'])
+         webVitals[fn](({ name, value, rating, navigationType, navigationURL }) =>
+           window.__vitals.push({ name, value, rating, navigationType, navigationURL }),
+           { reportAllChanges: true });
+     ` });
+   }
+
+   // Latest value per metric; a missing key means "not measured", never 0
+   export async function readVitals(page: Page): Promise<Record<string, Vital>> {
+     const all = await page.evaluate(() => (window as any).__vitals as Vital[]);
+     return Object.fromEntries(all.map(v => [v.name, v]));
+   }
+   ```
+   Three traps, all reproduced on web-vitals 6.2.3:
+   - **Library and callbacks must share one init script.** Each init script has its own scope, so
+     `addInitScript({ path: '...iife.js' })` followed by a second script fails with
+     `webVitals is not defined`. The page still loads; you just get no data.
+   - **Without `reportAllChanges: true`**, LCP, CLS and INP are missing after load. They are held back
+     until the page is hidden (LCP also on the first interaction).
+   - **A missing metric must fail the check.** `expect(undefined ?? 0).toBeLessThan(2500)` passes.
+2. **INP needs a real interaction, and arrives late.** Click or type something that runs JS, then poll.
+   In the local check it was still absent 400 ms after a 300 ms handler:
+   ```ts
+   await page.getByRole('button', { name: 'Search' }).click();
+   await expect.poll(async () => (await readVitals(page)).INP?.value, { timeout: 5_000 }).toBeDefined();
+   expect((await readVitals(page)).INP.value).toBeLessThanOrEqual(200);
+   ```
+   If it never arrives, say **"n/a (no measurable interaction)"**, never 0.
+3. **Fallback: native `PerformanceObserver`** if you cannot add the package. LCP is the `startTime` of the last
+   `largest-contentful-paint` entry; TTFB is `performance.getEntriesByType('navigation')[0].responseStart`.
+   **Do not add up every `layout-shift` for CLS.** CLS is the worst *session window* (shifts less than 1 s
+   apart, 5 s maximum). Two shifts 1.6 s apart summed to 0.045 when the real CLS was 0.023, so a plain sum
+   can fail a good page:
    ```js
    await page.addInitScript(() => {
-     window.__lcp = 0; window.__cls = 0;
-     new PerformanceObserver(l => { for (const e of l.getEntries()) window.__lcp = e.startTime; })
-       .observe({ type: 'largest-contentful-paint', buffered: true });
-     new PerformanceObserver(l => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; })
-       .observe({ type: 'layout-shift', buffered: true });
+     window.__cls = 0; let win = 0, first = 0, last = 0;
+     new PerformanceObserver(l => { for (const e of l.getEntries()) {
+       if (e.hadRecentInput) continue;
+       if (win && e.startTime - last < 1000 && e.startTime - first < 5000) win += e.value;
+       else { win = e.value; first = e.startTime; }
+       last = e.startTime; window.__cls = Math.max(window.__cls, win);
+     } }).observe({ type: 'layout-shift', buffered: true });
    });
-   // after load: const {__lcp,__cls} = await page.evaluate(...); TTFB:
-   // performance.getEntriesByType('navigation')[0].responseStart
    ```
-2. **For INP (and to cross-check), add the `web-vitals` lib** — but use a **CSP-allowed** CDN. Check the
-   page's CSP `script-src`; many allow `cdn.jsdelivr.net` (`https://cdn.jsdelivr.net/npm/web-vitals@4/dist/web-vitals.iife.js`).
-   If injection throws a CSP error, fall back to PerformanceObserver and report INP as n/a.
-3. **INP needs a real interaction** — after load, perform a representative click/type that triggers JS,
-   THEN read `onINP`. A trivial click on empty space may not register; if INP stays null, say
-   **"n/a (no measurable interaction)"** — never report 0.
 4. **If `lighthouse` / `playwright-lighthouse` IS installed**, prefer it for a full lab run
    (`lhr.audits['largest-contentful-paint'].numericValue`).
+
+### SPA route changes (soft navigations, Chromium 151+)
+By default everything counts towards the first URL, so a slow second screen is hidden. Add
+`reportSoftNavs: true` next to `reportAllChanges` to get separate values per route:
+- Entries carry `navigationType: 'soft-navigation'` and `navigationURL`. Key results by URL **and** name;
+  the `readVitals` helper above keeps only the last value per name.
+- A soft navigation needs a user interaction, a URL change and a paint. `page.goto()` is not one: click the link.
+- TTFB is always 0 for a soft navigation. Do not assert on it.
+- Other browsers ignore the option. Skip these checks there instead of letting them pass empty.
 
 Measure on a representative cold load; note throttle (Lighthouse defaults to mobile slow-4G). Run 3×
 and report the median — single runs are noisy.
@@ -73,3 +120,9 @@ first paint" (this is the OBSERVED backing for a heuristic 'visibility of system
 ## Limits
 - Lab numbers ≠ field (real-user) numbers. Say "lab". Real field data needs CrUX/RUM.
 - INP without interaction is unmeasurable — don't fabricate it.
+- CLS is Chromium-only. In Firefox and WebKit projects report it as n/a.
+
+## Sources
+- https://web.dev/articles/defining-core-web-vitals-thresholds
+- https://web.dev/articles/inp
+- web-vitals 6.2.3 README (reportAllChanges, soft navigations, browser support): https://unpkg.com/web-vitals@6.2.3/README.md

@@ -31,18 +31,36 @@ run inside your AI coding tool (Claude Code, VS Code Copilot, etc.).
 ## One-time Setup
 
 ```bash
-# Generate agent definition files for your project
-npx playwright init-agents --loop=claude        # for Claude Code
-npx playwright init-agents --loop=vscode        # for GitHub Copilot (VS Code)
-
-# Creates in your project root:
-# .playwright/agents/planner.md
-# .playwright/agents/generator.md
-# .playwright/agents/healer.md
-# .playwright/agents/seed.spec.ts   ← template for generated specs
+npx playwright init-agents --loop=claude     # Claude Code
+npx playwright init-agents --loop=vscode     # GitHub Copilot in VS Code
+# other loops: codex, copilot, opencode, vscode-legacy
+# --project <name>  project to use for the seed test    -c <file>  config file
+# --prompts         also write prompt templates (.claude/prompts/ for Claude)
 ```
 
-Regenerate whenever you update Playwright (`npm update @playwright/test && npx playwright init-agents`).
+Files created by `--loop=claude` (checked on 1.66.1):
+
+```
+.claude/agents/playwright-test-planner.md
+.claude/agents/playwright-test-generator.md
+.claude/agents/playwright-test-healer.md
+.mcp.json          ← playwright-test server: npx playwright run-test-mcp-server
+specs/README.md    ← test plans go in specs/
+seed.spec.ts       ← seed test, created only if missing
+```
+
+Always pass `--loop`. Without it, 1.66.1 writes the GitHub Copilot files (`.github/agents/`).
+
+⚠ **`--loop=claude` overwrites `.mcp.json`**: other MCP servers configured there are lost. It also overwrites edits
+to the agent files. An existing `seed.spec.ts` is kept. Regenerate after every Playwright upgrade, in this order:
+
+```bash
+git status --short .mcp.json .claude   # must be clean, so git can restore it
+npm i -D @playwright/test@latest && npx playwright init-agents --loop=claude
+git diff .mcp.json .claude             # put your other servers and custom rules back
+```
+
+Keep project rules in `CLAUDE.md` rather than in the agent files, so they survive regeneration.
 
 ---
 
@@ -51,7 +69,7 @@ Regenerate whenever you update Playwright (`npm update @playwright/test && npx p
 ### 1 — Planner
 
 **What it does:** Browses the running app as a user would, captures the interaction flow, and writes
-`test-plan.md` with numbered scenarios, steps, and expected outcomes.
+`specs/<flow>.md` with numbered scenarios, steps, and expected outcomes.
 
 **Invoke:**
 
@@ -60,7 +78,7 @@ Regenerate whenever you update Playwright (`npm update @playwright/test && npx p
 "Use the Playwright Planner to explore the checkout flow and write a test plan."
 ```
 
-**Output — `test-plan.md` (example):**
+**Output — `specs/<flow>.md` (example):**
 
 ```markdown
 ## Scenario 1: Guest checkout with valid card
@@ -85,16 +103,16 @@ Expected: Order confirmation page with order number visible
 
 ### 2 — Generator
 
-**What it does:** Reads `test-plan.md`, generates `.spec.ts` files, and runs each scenario live in
+**What it does:** Reads `specs/<flow>.md`, generates `.spec.ts` files, and runs each scenario live in
 a browser to verify that selectors and assertions work before saving.
 
 **Invoke:**
 
 ```
-"Use the Playwright Generator to create tests from test-plan.md."
+"Use the Playwright Generator to create tests from specs/<flow>.md."
 ```
 
-**Output:** executable `*.spec.ts` files seeded from your `seed.spec.ts` template, using
+**Output:** executable `*.spec.ts` files seeded from your `seed.spec.ts`, using
 `getByRole`, `getByLabel`, `getByText` locators verified against the live page.
 
 **What makes it different from Codegen:** The Generator verifies selectors by actually performing
@@ -105,36 +123,27 @@ without validation.
 
 ### 3 — Healer
 
-**What it does:** Runs the test suite in debug mode, inspects failures (console logs, network
-requests, ARIA snapshots), and proposes minimal repairs. It distinguishes:
-
-- **Selector drift** (element moved / renamed) → heals with updated locator
-- **Real regression** (functionality broken) → marks test as `test.skip` with a comment + stops healing
+**What it does:** Runs the tests (`test_run`), debugs each failure (`test_debug`) using page snapshot, console and
+network, edits the test, and repeats until it passes. If the error persists and it is highly confident the test
+is correct, it marks the test `test.fixme()` with a comment describing what happens instead.
 
 **Invoke:**
 
 ```
-"Use the Playwright Healer to fix the failing tests."
+"Use the Playwright Healer to fix the failing tests. Do not change assertions or expected values; report them instead."
 ```
 
-**Healer decision logic:**
+⚠ **The Healer may change assertions.** Its shipped instructions include "Fixing assertions and expected values",
+and tell it to ask no questions and "do the most reasonable thing possible to pass the test". A real regression can
+therefore come back as a green test with a new expected value. Treat its output as a proposal:
 
-```
-test fails
-  ↓
-Healer opens browser in debug mode
-  ↓
-Checks console errors + network tab + ARIA snapshot
-  ↓
-Element missing?  →  compare old/new ARIA snapshot  →  propose updated locator
-  ↓
-Functionality missing?  →  annotate with test.skip + regression note  →  stop
-  ↓
-Re-run to confirm fix
+```bash
+git diff -U0 -- '*.spec.ts' | grep -E '^[-+].*(expect|toHave|toBe|toContain|toMatch)'  # every hit needs a human reason
+git diff -U0 -- '*.spec.ts' | grep -E '^\+.*test\.(fixme|skip)'                        # every hit needs a bug ticket
 ```
 
-The Healer **never silently changes an assertion** to make a test pass — it only updates the
-locator when the element exists but moved.
+⚠ **`test.fixme` keeps CI green.** A run with one fixme and one passing test reports "1 skipped, 1 passed" and
+exits 0, so a confirmed bug disappears unless you check for new fixmes.
 
 ---
 
@@ -143,9 +152,9 @@ locator when the element exists but moved.
 ```
 1. Start dev server:   npm run dev   (or your equivalent)
 2. Plan:               "Planner: explore the registration flow"
-                        → produces test-plan.md
-3. Review:             Edit test-plan.md if needed (remove or clarify steps)
-4. Generate:           "Generator: create tests from test-plan.md"
+                        → produces specs/<flow>.md
+3. Review:             Edit specs/<flow>.md if needed (remove or clarify steps)
+4. Generate:           "Generator: create tests from specs/<flow>.md"
                         → produces registration.spec.ts
 5. Run:                npx playwright test registration.spec.ts
 6. Heal (if failures): "Healer: fix failing tests in registration.spec.ts"
@@ -175,12 +184,12 @@ Estimated first-time coverage for a typical 5-scenario flow: **~15–30 minutes 
     → Agent may generate tests for flows that shouldn't be automated (e.g., payment with real card)
 
 ❌  Invoking the Healer for every red test automatically
-    → Healer marks real regressions as .skip — review skips weekly, don't let them pile up
+    → It may rewrite the assertion, or mark a real regression test.fixme() (CI stays green). Review every diff
 
 ❌  Forgetting to regenerate agents after a Playwright version bump
     → Agents encode the version's tool schema; stale agents may use deprecated tools
 
-✓  Keep test-plan.md in version control — it's the spec artifact, not a temp file
+✓  Keep specs/<flow>.md in version control — it's the spec artifact, not a temp file
 ✓  Seed file (seed.spec.ts) controls imports/fixtures across all generated tests — customize it
 ```
 
@@ -188,6 +197,8 @@ Estimated first-time coverage for a typical 5-scenario flow: **~15–30 minutes 
 
 ## Sources
 
+- Files, options, overwrite behaviour and agent instructions: generated locally with `init-agents` from [@playwright/test 1.66.1](https://www.npmjs.com/package/@playwright/test/v/1.66.1)
+- [Test agents docs source](https://raw.githubusercontent.com/microsoft/playwright/main/docs/src/test-agents-js.md)
 - [Playwright Test Agents — official docs](https://playwright.dev/docs/test-agents)
 - [Playwright Agents: Planner, Generator and Healer in Action — DEV Community](https://dev.to/playwright/playwright-agents-planner-generator-and-healer-in-action-5ajh)
 - [Playwright Test Agents Guide 2026 — TestDino](https://testdino.com/blog/playwright-test-agents)
