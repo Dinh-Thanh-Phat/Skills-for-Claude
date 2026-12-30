@@ -78,7 +78,9 @@ project/
 
 ```json
 // wiremock/mappings/server-error.json — error state test
+// priority 1 beats products-list.json, whose pattern also matches this URL
 {
+  "priority": 1,
   "request": {
     "method": "GET",
     "urlPattern": "/api/v1/products/99999"
@@ -111,7 +113,7 @@ project/
 # Android emulator: 10.0.2.2 → host machine localhost
 # iOS simulator: 127.0.0.1 works (shares host network)
 
-# Pass base URL via environment variable (most common pattern)
+# Pass base URL at BUILD time (read by your build script / bundler)
 export API_BASE_URL=http://10.0.2.2:8080   # Android emulator
 export API_BASE_URL=http://127.0.0.1:8080  # iOS simulator
 
@@ -125,14 +127,18 @@ adb shell setprop debug.app.api_url http://10.0.2.2:8080
 ```yaml
 # flows/product-list-empty-state.yaml
 appId: com.example.app
-env:
-  API_BASE_URL: http://10.0.2.2:8080   # WireMock address
 ---
 - launchApp:
     clearState: true
+    arguments:                         # delivered to the app: intent extras on Android, launch arguments on iOS
+      apiBaseUrl: http://10.0.2.2:8080 # WireMock address; the app must read this value in its test build
 - assertVisible:
     text: "No products found"    # rendered from the empty-state JSON stub
 ```
+
+> A flow's `env:` block only sets variables for Maestro's own `${...}` expressions and scripts. The app never
+> sees it, so `env: API_BASE_URL: ...` leaves the app on the real backend. Use a test build or `launchApp.arguments`,
+> and prove the mock was used with `verify.js` below.
 
 ### Partial mocking — proxy pass-through
 
@@ -141,6 +147,7 @@ Mock only specific endpoints; let everything else hit the real API:
 ```json
 // mappings/passthrough.json — catch-all proxy to real API
 {
+  "priority": 10,
   "request": {
     "urlPattern": ".*"
   },
@@ -150,32 +157,108 @@ Mock only specific endpoints; let everything else hit the real API:
 }
 ```
 
-Add targeted stubs **before** the catch-all mapping (WireMock evaluates in file order).
+Always set `priority` (1 = highest, default 5) when patterns overlap. Do not rely on file order: on WireMock 3.13.3,
+without priorities, `passthrough.json` won over `products-list.json` and `server-error.json`, so **every** request
+went to the catch-all and no stub was used.
 
 ### WireMock scenario-based stateful mocking
 
 Test flows that require different responses to the same endpoint:
 
+Change state on the **write** (POST), not on the first GET. If the GET itself moves the state, any extra refresh
+or retry by the app shows the item before the user has added it.
+
 ```json
-// First call → loading state
+// mappings/cart-empty.json
 {
   "scenarioName": "Cart",
   "requiredScenarioState": "Started",
-  "newScenarioState": "ItemAdded",
   "request": { "method": "GET", "url": "/api/v1/cart" },
-  "response": { "status": 200, "body": "{\"items\":[]}" }
+  "response": { "status": 200, "jsonBody": { "items": [] } }
 }
 ```
 
 ```json
-// After add-to-cart → shows item
+// mappings/cart-add.json
+{
+  "scenarioName": "Cart",
+  "requiredScenarioState": "Started",
+  "newScenarioState": "ItemAdded",
+  "request": { "method": "POST", "url": "/api/v1/cart" },
+  "response": { "status": 201 }
+}
+```
+
+```json
+// mappings/cart-one.json
 {
   "scenarioName": "Cart",
   "requiredScenarioState": "ItemAdded",
   "request": { "method": "GET", "url": "/api/v1/cart" },
-  "response": { "status": 200, "body": "{\"items\":[{\"id\":1,\"name\":\"Widget\"}]}" }
+  "response": { "status": 200, "jsonBody": { "items": [{ "id": 1, "name": "Widget" }] } }
 }
 ```
+
+### Reset, stub and verify from the flow
+
+Scenario state and runtime stubs survive between flows, so reset them before each one. `runScript` runs on the
+**host**, so its WireMock address is `127.0.0.1` even when the emulator app uses `10.0.2.2`.
+
+```js
+// scripts/reset.js
+// Clears scenario state, runtime stubs and the request log. File-based stubs are reloaded.
+const r1 = http.post(WIREMOCK + '/__admin/mappings/reset', { body: '' })
+const r2 = http.post(WIREMOCK + '/__admin/scenarios/reset', { body: '' })
+const r3 = http.request(WIREMOCK + '/__admin/requests', { method: 'DELETE' })
+if (!r1.ok || !r2.ok || !r3.ok) throw new Error('WireMock reset failed')
+```
+
+```js
+// scripts/stub.js — force one response for this flow only
+const res = http.post(WIREMOCK + '/__admin/mappings', {
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    priority: 1,
+    request: { method: 'GET', url: URL_PATH },
+    response: { status: Number(STATUS) },
+  }),
+})
+if (res.status !== 201) throw new Error('Stub not created: ' + res.status)
+```
+
+```js
+// scripts/verify.js — fails if the app never reached the mock
+const res = http.post(WIREMOCK + '/__admin/requests/count', {
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ method: METHOD, url: URL_PATH }),
+})
+const n = json(res.body).count
+if (n < 1) throw new Error('App never called ' + METHOD + ' ' + URL_PATH + ' on the mock')
+```
+
+```yaml
+# flows/cart-error.yaml
+appId: com.example.app
+env:
+  WIREMOCK: http://127.0.0.1:8080
+onFlowStart:
+  - runScript: ../scripts/reset.js
+  - runScript:
+      file: ../scripts/stub.js
+      env:
+        URL_PATH: /api/v1/cart
+        STATUS: "500"
+---
+- launchApp
+- assertVisible: "Something went wrong"
+- runScript:
+    file: ../scripts/verify.js
+    env:
+      METHOD: GET
+      URL_PATH: /api/v1/cart
+```
+
+One WireMock instance holds one shared state. When sharding across devices, start one instance per shard.
 
 ---
 
@@ -189,9 +272,7 @@ npm install -g @mockoon/cli
 # Then start headlessly
 mockoon-cli start --data mockoon-data.json --port 3001
 
-# In Maestro flow
-env:
-  API_BASE_URL: http://10.0.2.2:3001
+# Point the app at http://10.0.2.2:3001 (test build or launchApp.arguments, as for WireMock)
 ```
 
 Mockoon GUI (desktop app) lets you visually define routes and responses, then export the JSON for
@@ -245,7 +326,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Start WireMock
-        run: docker compose -f docker-compose.test.yml up -d && sleep 3
+        run: |
+          docker compose -f docker-compose.test.yml up -d
+          curl -sf --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8080/__admin/health
 
       - name: Enable KVM
         run: |
@@ -296,8 +379,9 @@ jobs:
 | App can't reach WireMock on emulator | Using `localhost` instead of `10.0.2.2` | Change base URL to `http://10.0.2.2:8080` in emulator |
 | HTTPS requests not intercepted | App uses cert pinning or HTTPS without trust override | Use Requestly with cert installed, or configure app to allow test certs |
 | WireMock returns 404 for all requests | Mapping files not loaded | Check `mappings/` volume mount; visit `localhost:8080/__admin/mappings` |
-| Stub matched wrong request | Overlapping `urlPattern` | Make patterns more specific; check WireMock logs at `/__admin/requests` |
+| Stub matched wrong request | Overlapping `urlPattern` | Set `priority` on both stubs; check WireMock logs at `/__admin/requests` |
 | iOS simulator can't reach `10.0.2.2` | iOS uses `127.0.0.1` not `10.0.2.2` | Use `127.0.0.1` for iOS simulator; `10.0.2.2` for Android emulator |
+| Flow passes but WireMock logs no requests | App still uses the real API (`env:` in the flow does not reach the app) | Use a test build or `launchApp.arguments`; add `verify.js` |
 
 ## Sources
 - https://maestro.dev/blog/guide-to-maestro-ui-testing-with-api-mocking-using-wiremock
@@ -307,3 +391,5 @@ jobs:
 - https://wiremock.org/docs/
 - https://mockoon.com/cli/
 - https://requestly.io/docs/
+- WireMock 3.13.3, run locally for stub order, priority, scenarios and admin API: https://repo1.maven.org/maven2/org/wiremock/wiremock-standalone/3.13.3/
+- Maestro 2.14.0 launch arguments (Android): https://github.com/mobile-dev-inc/maestro/blob/cli-2.14.0/maestro-client/src/main/java/maestro/drivers/AndroidDriver.kt

@@ -643,9 +643,13 @@ selectors can't reach the element (canvas, custom-drawn UI, dynamic text):
 ```yaml
 - assertWithAI: "The order confirmation page is visible with order number"
 - extractTextWithAI:
-    prompt: "Extract the order number from the confirmation"
+    query: "The order number shown on the confirmation"
     outputVariable: ORDER_NUMBER
+    optional: false
 ```
+
+⚠ On CLI 2.14.0, folder runs and `--format` runs never call the LLM, and the default `optional: true` turns that
+into a pass. See `maestro-ai-assertions` before using these in CI.
 
 **Use sparingly** — AI calls are slow (2-5s) and incur cost. Prefer testID/role first;
 fall back to AI only when no stable selector exists.
