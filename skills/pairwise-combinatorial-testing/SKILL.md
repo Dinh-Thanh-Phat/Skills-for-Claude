@@ -31,7 +31,7 @@ Plan:         Free, Pro, Enterprise
 Locale:       en-US, vi-VN, ja-JP
 ```
 
-Exhaustive = 4×3×3×3×3 = 324 combinations. Pairwise typically needs ~15-25.
+Exhaustive = 4×3×3×3×3 = 324 combinations. PICT covers every pair in 15-16 rows.
 
 ## Step 2 — Generate pairs with a tool (don't hand-craft)
 
@@ -52,8 +52,11 @@ Locale:    en-US, vi-VN, ja-JP
 pict model.txt                  # order:2 (pairwise) by default
 pict model.txt /o:3              # 3-way coverage instead of pairwise
 pict model.txt /r:42             # deterministic random seed for reproducible output
-pict model.txt /e:seedrows.txt   # force specific rows to always be included
+pict model.txt /e:seedrows.txt   # start from specific rows (tab-separated, same header as PICT output)
 ```
+
+Save the output as a tab-separated file and commit it: `pict model.txt > pairwise.tsv`. (`/f:json` and
+`/b:N` exist on PICT's `main` branch but not in v3.7.4, which exits 3 with `Unknown option`.)
 
 Constraints — exclude combinations that can't occur in the real system:
 
@@ -65,8 +68,39 @@ IF [Plan] = "Free" THEN [Role] <> "Admin";
 Sub-models for a subset of parameters that need higher-order coverage than the rest:
 
 ```
-{ Browser, OS } @ 3
+{ Browser, OS, Role } @ 3
 ```
+
+- The order cannot exceed the number of parameters listed: `{ Browser, OS } @ 3` exits 4.
+- A sub-model can cost a lot: this one takes the example from 15 rows to 108, because its 36 triples are
+  each paired with every value of the other parameters. Compare the size with a plain `/o:3` (about 50 rows).
+
+**PICT exits 0 on these mistakes, so check for them in CI:**
+
+| Mistake | What PICT does |
+|---|---|
+| Seed row breaks a constraint | Drops the whole row with **no warning** |
+| Seed row has a value not in the model (`Opera`) | Warns on stderr, fills in a different value |
+| Typo in a constraint value (`"Linx"`) | Warns on stderr; impossible rows are generated |
+| Typo in a constraint parameter (`[Brwser]`) | Warns on stderr, skips the constraint |
+
+```bash
+pict model.txt /e:seedrows.txt > pairwise.tsv 2> pict.err || { cat pict.err; exit 1; }
+if grep -q Warning pict.err; then cat pict.err; exit 1; fi
+# then check that every must-have seed row is really in pairwise.tsv: a dropped row gives no warning
+```
+
+### Negative values
+
+Prefix invalid values with `~`. PICT never puts two invalid values in one row, so one rejected input
+cannot hide another:
+
+```
+Quantity: 1, 2, ~-1
+Coupon:   valid, none, ~expired
+```
+
+The `~` stays in the output. Strip it before use, and expect an error for that row.
 
 ### allpairspy (Python, when you want pairs generated in-process)
 
@@ -100,39 +134,62 @@ for i, combo in enumerate(AllPairs(parameters, filter_func=is_valid)):
 > without losing all-pairs coverage. Unconstrained allpairspy *does* give full 2-way coverage.
 
 ```python
-# Coverage guard — run this after any filtered generation; fail the build if a pair was dropped
-from itertools import combinations
+# Coverage guard: run after any generation, PICT included
+from itertools import combinations, product
 
-def assert_pairwise_coverage(rows, params, excluded=frozenset()):
+
+def assert_pairwise_coverage(rows, params, is_valid):
+    """rows: list of value lists; params: list of value lists, same column order."""
+    bad = [r for r in rows if not is_valid(r)]
+    assert not bad, f"rows that break a constraint: {bad}"
+    valid = [r for r in product(*params) if is_valid(r)]
     missing = []
     for a, b in combinations(range(len(params)), 2):
-        for va in params[a]:
-            for vb in params[b]:
-                if (a, b, va, vb) in excluded:      # pairs you intentionally removed via constraints
-                    continue
-                if not any(r[a] == va and r[b] == vb for r in rows):
-                    missing.append((va, vb))
-    assert not missing, f"pairwise coverage broken, missing pairs: {missing}"
+        needed = {(r[a], r[b]) for r in valid}
+        missing += sorted(needed - {(r[a], r[b]) for r in rows})
+    assert not missing, f"pairs never tested: {missing}"
+
+# is_valid gets a COMPLETE row here. Write it separately from the PICT constraints, so a typo there is caught.
 ```
+
+The guard works out which pairs are possible from `is_valid`, so there is no list of excluded pairs to
+maintain. It enumerates the full product: fine for thousands of combinations, slow for millions.
 
 ## Step 3 — Turn generated rows into test cases
 
-Each output row of the tool = one test case. Feed rows straight into a parameterized Playwright test instead of writing them by hand:
+Each output row = one test case. Read the committed file instead of copying rows by hand.
+
+⚠️ **A `browser` column does nothing by itself.** The browser comes from the Playwright project, so a loop
+that only puts `row.browser` in the test title runs the "webkit" row in Chromium and passes.
+`test.use({ browserName })` inside a `describe` is an error. Bind each row to its project instead:
 
 ```typescript
-const pairwiseRows = [
-  { browser: 'chromium', role: 'Admin', plan: 'Free' },
-  { browser: 'firefox', role: 'Editor', plan: 'Pro' },
-  { browser: 'webkit', role: 'Viewer', plan: 'Enterprise' },
-  // ...rest of the PICT/allpairspy output
-];
+// model values must be Playwright names: Browser: chromium, firefox, webkit
+import { test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-for (const row of pairwiseRows) {
-  test(`checkout renders for ${row.browser}/${row.role}/${row.plan}`, async ({ page }) => {
-    // seed role + plan via API, then assert the checkout flow for this combination
+const [header, ...lines] = readFileSync(join(__dirname, 'pairwise.tsv'), 'utf8').trim().split(/\r?\n/);
+const keys = header.split('\t');
+const rows = lines.map(l => Object.fromEntries(l.split('\t').map((v, i) => [keys[i], v])));
+if (rows.length === 0) throw new Error('pairwise.tsv has no rows');
+
+for (const row of rows) {
+  test.describe(`${row.Browser}/${row.OS}/${row.Role}/${row.Plan}/${row.Locale}`, () => {
+    test.skip(({ browserName }) => browserName !== row.Browser, 'row belongs to another browser project');
+    test.use({ locale: row.Locale });
+    test('checkout renders', async ({ page }) => {
+      // seed row.Role + row.Plan via API, then assert the checkout flow for this combination
+    });
   });
 }
 ```
+
+- A row whose browser has no project is **skipped everywhere and the run stays green**. Check that every
+  value in the `Browser` column has a project in `playwright.config.ts`.
+- The same applies to every column: apply it (`locale` via `test.use`, role and plan via seeding) or remove
+  it from the model. `OS` is a CI runner choice; Playwright cannot switch it. Use a separate job per OS that
+  runs only its own rows.
 
 ## Step 4 — Layer critical-path cases back in
 
@@ -140,6 +197,7 @@ Pairwise selection can skip a specific combination that matters for business or 
 
 - The exact combination(s) support tickets are filed against
 - Payment / auth / destructive-action flows on their own dedicated matrix, not left to chance pairwise selection
+- If you force rows with PICT's `/e:`, confirm they are in the output (a row that breaks a constraint vanishes silently)
 - Any combination excluded by a constraint you're not 100% sure is correct — verify the constraint against the real system before trusting the reduced set
 
 ## Anti-patterns
@@ -160,3 +218,4 @@ Pairwise selection can skip a specific combination that matters for business or 
 - [PICT model/constraint/sub-model documentation](https://raw.githubusercontent.com/microsoft/pict/main/doc/pict.md)
 - [allpairspy README (parameters, OrderedDict, filter_func)](https://github.com/thombashi/allpairspy)
 - [Understanding Pairwise and Combinatorial Testing](https://insightsbyricktechblog.wordpress.com/2025/03/13/understanding-pairwise-and-combinatorial-testing-a-simple-guide/)
+- [PICT v3.7.4 source](https://github.com/microsoft/pict/tree/v3.7.4) — built and run, along with `main`; allpairspy 2.5.1 and Playwright 1.66.1 (Chromium only) also run
