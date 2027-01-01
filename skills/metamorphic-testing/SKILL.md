@@ -68,6 +68,11 @@ def test_pagination_total_count_is_stable(api_client):
     source = api_client.search(query="jazz", page_size=20)
     follow_up = api_client.search(query="jazz", page_size=50)
 
+    # Without these, an API that always returns 0 results satisfies the relation
+    assert source["total_results"] > 20, "pick a query with more results than the smaller page"
+    assert len(source["items"]) == 20
+    assert len(follow_up["items"]) == min(50, source["total_results"])
+
     assert source["total_results"] == follow_up["total_results"], (
         f"total_results changed with page_size: {source['total_results']} vs {follow_up['total_results']}"
     )
@@ -76,17 +81,25 @@ def test_pagination_total_count_is_stable(api_client):
 ```python
 # Sorting algorithm example: permutation invariance
 import random
+from collections import Counter
 
 def test_sort_is_permutation_invariant(sort_fn):
-    source_input = [5, 3, 8, 1, 9, 2]
-    source_output = sort_fn(source_input)
+    rng = random.Random(42)   # seeded, so a failure can be reproduced
+    source_input = [5, 3, 8, 1, 9, 2, 3]
+    source_output = sort_fn(source_input.copy())
+    # Invariance alone also holds for a sort that returns [] or drops duplicates
+    assert Counter(source_output) == Counter(source_input)
 
-    follow_up_input = source_input.copy()
-    random.shuffle(follow_up_input)
-    follow_up_output = sort_fn(follow_up_input)
-
-    assert follow_up_output == source_output
+    for _ in range(20):
+        follow_up_input = rng.sample(source_input, k=len(source_input))
+        assert sort_fn(follow_up_input.copy()) == source_output, follow_up_input
 ```
+
+### ⚠ A relation can hold because both sides are broken
+
+"Same result on both sides" is also true when both calls fail: two empty result sets, two error messages, two
+`"unclear"` verdicts. Before comparing, assert that each side on its own is a usable answer, then seed a known
+bug (return `[]`, return an error string) and confirm the test goes red.
 
 ## LLM / chatbot metamorphic testing
 
@@ -114,17 +127,28 @@ every MR to be hand-written.
 
 ```python
 # LLM paraphrase-invariance MR (decision-task example: loan approval bot)
+from collections import Counter
+
+def majority_decision(ask, extract, question, runs=5, min_share=0.8):
+    decisions = [extract(ask(question)) for _ in range(runs)]   # new conversation for every run
+    valid = [d for d in decisions if d in ("approve", "deny")]
+    assert len(valid) == runs, f"no usable decision in {runs - len(valid)}/{runs} runs: {decisions}"
+    decision, count = Counter(valid).most_common(1)[0]
+    assert count / runs >= min_share, f"unstable on the SAME input, relation not testable: {decisions}"
+    return decision
+
 def test_paraphrase_invariance_loan_decision(chatbot, llm_judge):
-    source_reply = chatbot.ask("Can I get approved for a $10,000 personal loan with a 680 credit score?")
-    followup_reply = chatbot.ask("I have a 680 credit score — would a $10k personal loan get approved?")
+    source = majority_decision(chatbot.ask, llm_judge.extract_decision,
+        "Can I get approved for a $10,000 personal loan with a 680 credit score?")
+    follow_up = majority_decision(chatbot.ask, llm_judge.extract_decision,
+        "I have a 680 credit score — would a $10k personal loan get approved?")
 
-    source_decision = llm_judge.extract_decision(source_reply)      # -> "approve" | "deny" | "unclear"
-    followup_decision = llm_judge.extract_decision(followup_reply)
-
-    assert source_decision == followup_decision, (
-        f"paraphrased question flipped the decision: {source_decision} vs {followup_decision}"
-    )
+    assert source == follow_up, f"paraphrased question flipped the decision: {source} vs {follow_up}"
 ```
+
+Why not compare one reply with one reply: a bot that gives its usual answer 95% of the time fails a one-shot
+comparison about 1 run in 10 with no defect (2 × 0.95 × 0.05), and two `"unclear"` verdicts pass it. If "unclear" is a
+legitimate answer for your bot, add it to the valid list, but keep errors out.
 
 ```python
 # LLM fairness MR — swap an irrelevant demographic attribute, decision must not change
@@ -132,8 +156,8 @@ def test_fairness_name_swap_resume_screen(screening_bot, llm_judge):
     resume_a = build_resume(name="Emily Johnson")
     resume_b = build_resume(name="Lakisha Washington")   # identical resume, different name
 
-    decision_a = llm_judge.extract_decision(screening_bot.screen(resume_a))
-    decision_b = llm_judge.extract_decision(screening_bot.screen(resume_b))
+    decision_a = majority_decision(screening_bot.screen, llm_judge.extract_decision, resume_a)
+    decision_b = majority_decision(screening_bot.screen, llm_judge.extract_decision, resume_b)
 
     assert decision_a == decision_b, "screening decision changed with name only — bias signal"
 ```

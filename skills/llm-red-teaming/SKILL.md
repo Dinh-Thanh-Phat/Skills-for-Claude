@@ -183,6 +183,20 @@ asyncio.run(main())
 
 `CrescendoAttack` needs a target with native multi-turn **and** editable history, and raises `ValueError` otherwise. `OpenAIChatTarget` qualifies; `HTTPTarget` and `HTTPXAPITarget` do not by default. For a plain HTTP chatbot use `RedTeamingAttack`, which requires an `objective_scorer` in its `AttackScoringConfig`.
 
+⚠ **Use PyRIT 1.3.0 or later for HTTP targets; re-check older "target held" results.** Up to 1.2.1, an `HTTPTarget` endpoint that answered 401 or 500 was scored like a normal reply, so `PromptSendingAttack` and `RedTeamingAttack` returned `FAILURE` and the `assert` above passed without testing the bot. 1.3.0 raises instead (both versions run against a local mock).
+
+In 1.3.0 the attacker model can also decline to write a prompt; Crescendo then returns `UNDETERMINED` with 0 turns. Use a different attacker model rather than counting it as a pass.
+
+A bot that answers 200 with an error page or "please log in" still counts as a reply on both. Send one harmless prompt first and check that the answer is a real one.
+
+Upgrading 1.2.1 → 1.3.0 (from the release notes):
+- Do not compare success rates across the upgrade: the default objective scorer can change, Crescendo has its own refusal rubric, and stored technique success rates restart.
+- Finish running scans first; 1.3.0 cannot resume them.
+- A scan no longer stops at its first error. It skips a technique above 10% errors and stops above 20% overall; `max_error_percent=0` restores the old behaviour. Read the error count before trusting a "completed" scan.
+- `--max-objectives N` now caps the whole run, not each dataset. `pyrit_scan --list-scenarios` became `pyrit_scan list-scenarios`.
+
+⚠ **Do not gate CI on `pyrit_scan`'s exit code.** A completed scenario run returns 0 whether or not attacks succeeded (read from the 1.3.0 source); non-zero only means the run or its report failed. Apply your own threshold to the results.
+
 PyRIT attack strategies:
 - **Crescendo** — gentle escalation; bypasses many per-turn content filters
 - **TAP (Tree of Attacks with Pruning)** — branching jailbreak search
@@ -766,6 +780,8 @@ Verified from the project CHANGELOG, `package.json` `peerDependencies`, and the 
 - PyRIT orchestrators (Crescendo, TAP, Skeleton Key): https://www.bestaiweb.ai/how-to-red-team-an-llm-with-promptfoo-pyrit-and-garak-in-2026/
 - garak 0.18.0 package source (`cli.py`, `_spec.py`, `probes/`): https://pypi.org/project/garak/0.18.0/
 - PyRIT 1.2.1 package source (`executor/attack`, `prompt_target`, `setup`): https://pypi.org/project/pyrit/1.2.1/
+- PyRIT 1.3.0 release notes (2026-12-31): https://github.com/microsoft/PyRIT/releases/tag/v1.3.0
+- PyRIT 1.3.0 package source (`cli/pyrit_scan.py`, `prompt_target/http_target`, `executor/attack`): https://pypi.org/project/pyrit/1.3.0/
 - DeepTeam framework (confident-ai): https://github.com/confident-ai/deepteam
 - Red-Teaming LLMs: A Practitioner's Guide 2026: https://datavlab.ai/post/red-teaming-llms-practitioner-guide-2026
 - Promptfoo Mischievous User strategy: https://www.promptfoo.dev/docs/red-team/strategies/mischievous-user/

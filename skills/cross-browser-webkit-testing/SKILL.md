@@ -63,7 +63,7 @@ standalone Node script — no test harness, no app routes needed. Run it from a 
 `@playwright/test` installed.
 
 ```js
-// cross-browser-diff.mjs — node cross-browser-diff.mjs
+// cross-browser-diff.mjs — node cross-browser-diff.mjs https://your-page/
 import { chromium, webkit, firefox } from '@playwright/test';
 import fs from 'fs';
 
@@ -73,47 +73,64 @@ const engines = { chromium, webkit, firefox };
 const report = {};
 
 for (const [name, type] of Object.entries(engines)) {
-  const browser = await type.launch();
-  // emulate an iPhone-ish viewport in EVERY engine so differences are engine, not size
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-  const page = await ctx.newPage();
-  await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 35000 });
-  await page.waitForTimeout(1800);
-  const m = await page.evaluate(() => {
-    const de = document.documentElement, vw = de.clientWidth;
-    // Text CLIPPING is sneaky and a single heuristic MISSES it (verified live: a hero <h1> was
-    // visibly cut mid-word in all 3 engines while scrollWidth===clientWidth and docOverflow===0).
-    // So flag TWO independent signals, and STILL treat screenshots as the real verdict:
-    const clipped = [];
-    for (const el of document.querySelectorAll('h1,h2,h3,p,span,a,button,li')) {
-      const cs = getComputedStyle(el), r = el.getBoundingClientRect();
-      if (r.width < 40 || !el.innerText) continue;
-      const overflowsBox = (cs.overflow==='hidden'||cs.overflowX==='hidden'||cs.textOverflow==='clip')
-        && el.scrollWidth - el.clientWidth > 2;            // signal A: cut by its own overflow
-      const pastViewport = r.right > vw + 2 && r.left < vw; // signal B: text runs off-screen right
-      const nowrapWide = cs.whiteSpace.includes('nowrap') && el.scrollWidth > vw; // signal C
-      if (overflowsBox || pastViewport || nowrapWide)
-        clipped.push({ tag: el.tagName, right: Math.round(r.right), vw,
-          why: overflowsBox?'overflow':pastViewport?'pastViewport':'nowrap',
-          txt: (el.innerText||'').slice(0,35).replace(/\s+/g,' ') });
-    }
-    return { docOverflow: de.scrollWidth - de.clientWidth, clippedCount: clipped.length,
-             clipped: clipped.slice(0, 8) };
-  });
-  await page.screenshot({ path: `${OUT}/${name}-fold.png` });
-  report[name] = m;
-  await browser.close();
+  let browser;
+  try {
+    browser = await type.launch();
+    // emulate an iPhone-ish viewport in EVERY engine so differences are engine, not size
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+    const page = await ctx.newPage();
+    const res = await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 35000 });
+    // goto() does not throw on 404/500: an error page has no overflow and would look like a clean result
+    if (!res?.ok()) throw new Error(`HTTP ${res?.status()} for ${URL}`);
+    await page.waitForTimeout(1800);
+    const m = await page.evaluate(() => {
+      const de = document.documentElement, vw = de.clientWidth;
+      // Text CLIPPING is sneaky and a single heuristic MISSES it (verified live: a hero <h1> was
+      // visibly cut mid-word in all 3 engines while scrollWidth===clientWidth and docOverflow===0).
+      // So flag independent signals, and STILL treat screenshots as the real verdict:
+      const clipped = [];
+      for (const el of document.body.querySelectorAll('*')) {
+        // any element with its OWN text, so <div>, <td>, <label> count too, not only h1/p/span
+        if (![...el.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.data.trim())) continue;
+        const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+        if (r.width < 40 || !el.innerText) continue;
+        const overflowsBox = ['hidden', 'clip'].includes(cs.overflowX)
+          && el.scrollWidth - el.clientWidth > 2;             // signal A: cut by its own overflow
+        const pastViewport = r.right > vw + 2 && r.left < vw; // signal B: text runs off-screen right
+        const nowrapWide = cs.whiteSpace.includes('nowrap') && el.scrollWidth > vw; // signal C
+        if (overflowsBox || pastViewport || nowrapWide)
+          clipped.push({ tag: el.tagName, right: Math.round(r.right), vw,
+            why: overflowsBox ? 'overflow' : pastViewport ? 'pastViewport' : 'nowrap',
+            ellipsis: cs.textOverflow === 'ellipsis',         // usually intentional truncation
+            txt: el.innerText.slice(0, 35).replace(/\s+/g, ' ') });
+      }
+      return { textLength: document.body.innerText.trim().length,
+               docOverflow: de.scrollWidth - de.clientWidth, clippedCount: clipped.length,
+               clipped: clipped.slice(0, 8) };
+    });
+    if (!m.textLength) throw new Error('page rendered no text');
+    await page.screenshot({ path: `${OUT}/${name}-fold.png` });
+    report[name] = { version: browser.version(), ...m };
+  } catch (e) {
+    report[name] = { error: String(e.message).split('\n')[0] };
+    process.exitCode = 1;   // this engine was NOT checked; don't report it as clean
+  } finally {
+    await browser?.close();
+  }
 }
 fs.writeFileSync(`${OUT}/diff.json`, JSON.stringify(report, null, 2));
 console.log(JSON.stringify(report, null, 2));
-// THEN OPEN THE 3 *-fold.png AND LOOK — this is non-negotiable. The metrics above are a triage
+// THEN OPEN THE *-fold.png FILES AND LOOK — this is non-negotiable. The metrics above are a triage
 // aid, not a verdict: clipping can render visibly while every numeric probe reads 0 (text painted
 // past the box without changing scrollWidth). A number that DIFFERS across engines = a strong
 // engine-specific lead; identical numbers do NOT mean "no bug" — confirm in the images.
 ```
 
 Read it as: **docOverflow or clippedCount that differs across engines = engine-specific bug.**
-Same numbers everywhere = the bug (if any) is not engine-specific — go to responsive-viewport-testing.
+Same numbers everywhere = no lead from the metrics. Compare the screenshots before you call it
+engine-independent and move on to responsive-viewport-testing.
+An engine with an `error` entry (exit code 1) was **not checked**: browser not installed, HTTP 404/500, or a
+page with no text. Entries with `ellipsis: true`, screen-reader-only text and carousels are usually intentional.
 
 ---
 
@@ -132,6 +149,33 @@ export default defineConfig({
 });
 // npx playwright test --project=webkit   (run one engine)
 // npx playwright test                    (all engines)
+```
+
+### ⚠ "webkit" projects that really run Chromium
+
+`devices[...]` only sets a *default* browser. A `browserName` in the top-level `use` overrides it, so every
+project runs Chromium with a Safari user agent, and passes:
+
+```ts
+export default defineConfig({
+  use: { browserName: 'chromium' },   // ❌ delete this line; it beats devices['Desktop Safari']
+  projects: [{ name: 'webkit', use: { ...devices['Desktop Safari'] } }],
+});
+```
+
+The same happens to a project that copies only the viewport or user agent from a device. The project name and
+`navigator.userAgent` both look right, so check the engine itself with one guard test:
+
+```ts
+// engine-guard.spec.ts
+import { test, expect } from '@playwright/test';
+
+const ENGINE: Record<string, string> = {
+  chromium: 'chromium', webkit: 'webkit', firefox: 'firefox', 'mobile-safari': 'webkit',
+};
+test('project runs in the engine it is named after', async ({ browserName }, testInfo) => {
+  expect(browserName).toBe(ENGINE[testInfo.project.name]);
+});
 ```
 
 `devices['iPhone 13']`/`['iPhone 15']` use the **WebKit** engine → this is your closest
@@ -199,4 +243,5 @@ npx playwright install webkit firefox chromium
 ## Sources
 - Playwright browsers (bundled WebKit/Firefox): https://playwright.dev/docs/browsers
 - Playwright emulation / devices: https://playwright.dev/docs/emulation
+- `browserName` override, guard test and diff script checked on `@playwright/test` 1.66.1: https://www.npmjs.com/package/@playwright/test/v/1.66.1
 - WebKit `gap`/`backdrop-filter`/`:has()` support: https://caniuse.com (check per-feature)
