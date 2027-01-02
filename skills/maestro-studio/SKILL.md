@@ -1,7 +1,7 @@
 ---
 name: maestro-studio
 description: |
-  Maestro Studio — the browser-based visual IDE for building and debugging Maestro mobile test flows.
+  Maestro Studio — the desktop visual IDE for building and debugging Maestro mobile test flows.
   Use when you want to: inspect UI elements on a live device/emulator without reading source code,
   record interactions as YAML automatically, or use MaestroGPT (the built-in AI assistant) to
   generate YAML from plain English or diagnose failing flows.
@@ -11,16 +11,17 @@ description: |
 
 # Maestro Studio
 
-Maestro Studio is the **browser-based visual IDE** that connects directly to a running emulator,
-simulator, or physical device. It has three integrated tools that work together for rapid flow
-development — distinct from the `maestro-mcp-workflow` skill (which wires the CLI into Claude Code).
+Maestro Studio is a **standalone desktop app** (Android, iOS, web) for inspecting elements, recording flows and
+editing YAML. Distinct from `maestro-mcp-workflow` / `maestro-viewer`, which wire Maestro into a coding agent.
 
-Launch it:
+> ⚠ **`maestro studio` no longer starts anything.** The browser version at `localhost:9999` was removed in CLI 2.6.0.
+> On 2.14.0 the command prints a download link and **exits 0**, so a script that runs `maestro studio &` and waits
+> for port 9999 hangs with no error from Maestro. Old options such as `--no-window` exit 2.
 
-```bash
-maestro studio
-# Opens http://localhost:9999 in the browser; connects to the first detected device
-```
+Install: see [Studio Desktop](#maestro-studio-desktop) below. Agents and CI can't click a desktop UI: use
+[the CLI route](#-element-discovery-for-an-ai-agent-no-ui-clicking).
+
+The three tools below were written up from the browser version; labels and layout may differ in the desktop app.
 
 ---
 
@@ -107,28 +108,29 @@ MaestroGPT reads the live hierarchy, identifies the correct element, and propose
 2. RECORD    → Record the happy path; get baseline YAML
 3. REFINE    → Replace fragile text: selectors with id: from inspector
 4. GENERATE  → Use MaestroGPT for complex logic (conditionals, loops, assertions)
-5. VALIDATE  → maestro validate flows/my-flow.yaml
+5. VALIDATE  → maestro check-syntax flows/my-flow.yaml   # `maestro validate` does not exist (exit 2)
 6. RUN       → maestro test flows/my-flow.yaml
 ```
 
 ---
 
-## ⚡ Element discovery for an AI agent (no browser clicking)
+## ⚡ Element discovery for an AI agent (no UI clicking)
 
-Studio's Inspector/Flow Builder/MaestroGPT are **browser UI** at `localhost:9999` — an autonomous
+Studio's Inspector/Flow Builder/MaestroGPT are **desktop UI** — an autonomous
 agent (Claude Code, CI, headless) **cannot click them**. Use the **scriptable CLI equivalents**
 instead — same on-device hierarchy, no human interaction:
 
 ```bash
 # Dump the CURRENT screen's full hierarchy (JSON) — the agent-friendly Inspector
-maestro hierarchy > screen.json
+# --no-reinstall-driver: skip the driver reinstall that every call does by default
+maestro hierarchy --no-reinstall-driver </dev/null > screen.json && jq -e .attributes screen.json >/dev/null || echo "BAD DUMP"
 # Then grep resource-id / text to pick selectors:
 grep -oE '"resource-id"[: ]+"[^"]+"' screen.json | sort -u   # RN testIDs land here
 grep -oE '"(text|hintText)"[: ]+"[^"]+"' screen.json | sort -u
 ```
 
 **Do NOT use `adb shell uiautomator dump` for React Native / Expo apps** — it often returns a
-near-empty tree (RN renders to a canvas; only native chrome shows). `maestro hierarchy` pulls the
+near-empty tree (not because of a canvas: RN uses native views and exposes `testID` as `resource-id`). `maestro hierarchy` pulls the
 a11y tree Maestro actually uses, so RN `testID`s appear (mapped to `id:`). If a container shows no
 children even in `maestro hierarchy` (a known Maestro issue), fall back to `text:`/relative selectors
 or a screenshot.
@@ -145,7 +147,7 @@ Login/`clearState` is the bottleneck (~30–40s each). Don't pay it for every el
    - tapOn: { id: "clients-add" }   # no launchApp → attaches to current session
    - takeScreenshot: "create-form"
    ```
-3. Or use **Studio REPL** (when a human is driving): type single YAML commands that execute
+3. Or use **Studio Desktop** (when a human is driving): type single YAML commands that execute
    instantly on-device — experiment without rerunning the whole flow.
 
 ### Verify your fix with a CANARY, not the whole folder
@@ -160,10 +162,11 @@ biggest time sink — cross-ref `ask-when-stuck`.
 
 ---
 
-## Maestro Studio Desktop (Beta) — No CLI Required
+## Maestro Studio Desktop
 
-A separate, native **desktop app** (macOS Apple Silicon & Intel, Windows, Linux) — distinct from the
-`maestro studio` browser IDE above. It's a fully self-contained IDE: no Maestro CLI install, no terminal, no
+**No CLI required.**
+
+A native **desktop app** (macOS Apple Silicon & Intel, Windows, Linux), and the only Studio since CLI 2.6.0. It's a fully self-contained IDE: no Maestro CLI install, no terminal, no
 `ANDROID_HOME`/Xcode toolchain setup. Free even though Studio itself isn't open source.
 
 **Install:**
@@ -171,9 +174,9 @@ A separate, native **desktop app** (macOS Apple Silicon & Intel, Windows, Linux)
 - macOS: download `MaestroStudio.dmg`, drag into Applications.
 - Linux: download `MaestroStudio.AppImage`, `chmod +x`, run.
 
-**What it gives you that the CLI-launched browser Studio doesn't:**
+**What it gives you:**
 - Instantly connect a device (Android, iOS, **or Web**) without first installing/configuring the Maestro CLI.
-- Same Element Inspector, visual Flow Builder, and MaestroGPT as browser Studio, but as a standalone app —
+- Element Inspector, visual Flow Builder, and MaestroGPT in one standalone app —
   useful for testers/PMs who need to build and run flows without a dev environment.
 
 **Redesign (April 2026) — Contextual Autocomplete:** Desktop Studio now autocompletes commands,
@@ -183,11 +186,11 @@ screen right now, so you stop tabbing back to Inspector to copy a selector by ha
 didn't know existed surface exactly when they're relevant. Cuts both new-user ramp-up (no need to
 memorize Maestro syntax up front) and the repetitive selector-lookup loop for experienced authors.
 
-**When to prefer Desktop over `maestro studio` (browser/CLI-launched):**
+**Desktop or CLI:**
 
 | Situation | Use |
 |---|---|
-| Team already has Maestro CLI + flows in a repo, needs CI | CLI + browser Studio (this skill's main sections) |
+| Team already has Maestro CLI + flows in a repo, needs CI | CLI to run flows; Desktop to author them |
 | Non-developer tester needs to build/run flows with zero setup | Studio Desktop |
 | Testing a web app alongside mobile in one tool, no CLI installed | Studio Desktop |
 
@@ -200,7 +203,7 @@ memorize Maestro syntax up front) and the repetitive selector-lookup loop for ex
 | Discovering element IDs on a live device | Studio — Element Inspector |
 | Recording a happy-path flow quickly | Studio — Flow Builder |
 | Generating complex YAML from English | Studio — MaestroGPT |
-| Zero-install flow authoring (no CLI/terminal) | Studio Desktop (beta) |
+| Flow authoring with no CLI/terminal | Studio Desktop |
 | Driving Maestro from Claude Code | `maestro-mcp-workflow` skill |
 | Running flows in CI without a UI | `maestro test` CLI |
 | AI assertions in YAML (`assertWithAI`) | `maestro-ai-assertions` skill |
@@ -209,6 +212,8 @@ memorize Maestro syntax up front) and the repetitive selector-lookup loop for ex
 
 ## Sources
 
+- [Maestro CHANGELOG, 2.6.0: bundled Studio removed](https://github.com/mobile-dev-inc/maestro/blob/main/CHANGELOG.md)
+- [StudioCommand.kt at cli-2.14.0](https://github.com/mobile-dev-inc/maestro/blob/cli-2.14.0/maestro-cli/src/main/java/maestro/cli/command/StudioCommand.kt) (command also run locally)
 - [Maestro Studio overview — maestro.dev insights](https://maestro.dev/insights/end-to-end-ui-testing-for-mobile-apps-with-maestro)
 - [How AI Improves Mobile UI Test Automation — maestro.dev](https://maestro.dev/insights/how-ai-improves-mobile-ui-test-automation)
 - [Maestro Mobile Testing Guide 2026 — qaskills.sh](https://qaskills.sh/blog/maestro-mobile-testing-guide-2026)

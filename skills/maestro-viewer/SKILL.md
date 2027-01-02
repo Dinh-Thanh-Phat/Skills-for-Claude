@@ -186,7 +186,7 @@ in long YAML files.
 |---|---|
 | New MCP setup, quickest path | **This skill** — `maestro mcp` (official, built-in) |
 | Existing slapglif/maestro-mcp setup | `maestro-mcp-workflow` skill (community server) |
-| Visual IDE for recording flows / inspecting elements | `maestro-studio` skill (`maestro studio`) |
+| Visual IDE for recording flows / inspecting elements | `maestro-studio` skill (desktop app; `maestro studio` only prints a download link since 2.6.0) |
 | Running flows in CI without agent | `maestro test` CLI directly |
 | AI assertions in YAML (`assertWithAI`) | `maestro-ai-assertions` skill |
 

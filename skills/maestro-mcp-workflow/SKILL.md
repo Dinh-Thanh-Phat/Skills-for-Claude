@@ -145,7 +145,7 @@ The approach that produced 30+ flows in three afternoons (real-world report):
    it can't verify selectors without a live hierarchy.
 
 ❌ Don't skip validation after generation:
-   maestro validate flows/my-flow.yaml  # always validate before committing
+   maestro check-syntax flows/my-flow.yaml  # always validate before committing
 
 ✓ Keep MCP sessions short for exploratory work; save the generated YAML 
   to your flows/ directory before ending the session.

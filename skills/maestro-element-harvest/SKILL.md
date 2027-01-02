@@ -48,41 +48,70 @@ adb shell settings put secure autofill_service null   # tắt Samsung Pass/autof
 ### Bước 1 — Login MỘT lần (flow có launchApp)
 Chạy `_setup/login.yaml` tới Home. Để app **parked** — đừng kill.
 
-### Bước 2 — Attach-flow chain: nav + dump NHIỀU màn, KHÔNG relaunch
-1 flow lấy nhiều màn, mỗi màn 1 dump. Flow **không** có `launchApp`/`clearState` → bám session đang chạy:
-```yaml
-appId: com.olivia.mobile.staging
----
-# màn 1
-- tapOn: { id: "tab-crm" }
-- runScript: { file: dump.js, env: { NAME: "crm" } }   # hoặc dùng hierarchy CLI (dưới)
-# màn 2
-- tapOn: { id: "clients-add" }
-- runScript: { file: dump.js, env: { NAME: "crm-create" } }
-- back
-# ... chain tiếp các màn
-```
-Không có `runScript`? Chạy `maestro hierarchy` giữa các bước nav bằng vòng lặp shell:
+### Bước 2 — Nav + dump NHIỀU màn bằng script, KHÔNG relaunch
+Flow nav không có `launchApp`/`clearState` → bám session đang chạy. Cần `jq`.
+
 ```bash
-# parked app đang ở Home — nav + dump từng màn, 1 login duy nhất
-for pair in "tab-crm crm" "tab-appointments cal" "tab-forms forms" "tab-daily-tasks tasks"; do
-  set -- $pair
-  maestro test - <<EOF
-appId: com.olivia.mobile.staging
----
-- tapOn: { id: "$1" }
-EOF
-  maestro hierarchy > "dumps/$2.json"    # dump ra ĐĨA, không vào context
+#!/usr/bin/env bash
+# App already logged in and parked on Home. Args: <tap id>=<screen name>=<id that proves the screen>
+set -uo pipefail
+: "${APP_ID:?set APP_ID}"
+mkdir -p dumps
+for spec in "$@"; do
+  IFS='=' read -r tap screen anchor <<<"$spec"
+  [ -n "$tap" ] && [ -n "$screen" ] && [ -n "$anchor" ] || { echo "BAD SPEC: $spec" >&2; exit 2; }
+  out="dumps/$screen.json"; rm -f "$out"
+  flow=$(mktemp --suffix=.yaml 2>/dev/null || echo "${TMPDIR:-/tmp}/nav-$$.yaml")
+  printf 'appId: %s\n---\n- tapOn: { id: "%s" }\n- assertVisible: { id: "%s" }\n' "$APP_ID" "$tap" "$anchor" >"$flow"
+  maestro test --no-reinstall-driver "$flow" </dev/null >"dumps/$screen.log" 2>&1
+  rc=$?; rm -f "$flow"
+  [ $rc -eq 0 ] || { echo "NAV FAILED: $screen (see dumps/$screen.log)" >&2; exit 1; }
+  maestro hierarchy --no-reinstall-driver </dev/null >"$out.tmp" \
+    && jq -e --arg a "$anchor" '[.. | objects | ."resource-id"? // empty] | any(. == $a or endswith("/" + $a))' "$out.tmp" >/dev/null 2>&1 \
+    || { echo "BAD DUMP: $screen ($out.tmp is not JSON, or has no id $anchor)" >&2; exit 1; }
+  mv "$out.tmp" "$out"; echo "ok $screen"
 done
 ```
+```bash
+APP_ID=com.olivia.mobile.staging bash harvest.sh \
+  tab-crm=crm=clients-search  clients-add=crm-create=client-name  tab-forms=forms=forms-list
+```
+Mỗi `tap id` phải thấy được từ màn **trước đó** trong danh sách. Nhiều thiết bị: thêm `--device <id>` ngay sau `maestro`.
+
+Script dừng (exit 1) thay vì lưu map sai khi: nav fail, không có thiết bị, dump không phải JSON, hoặc vẫn đang ở màn cũ.
+Vòng lặp không kiểm tra sẽ dump **màn cũ dưới tên màn mới** mà không báo gì.
+
+⚠ Các cách KHÔNG chạy được trên CLI 2.14.0:
+- `maestro test - <<EOF` → `Flow path does not exist: …/-`. Phải ghi ra file tạm.
+- `- maestro hierarchy > x.json` viết trong YAML → `Invalid Command`. Đây là lệnh shell, không phải lệnh flow.
+- `maestro hierarchy` khi không có thiết bị: in menu chọn thiết bị **ra stdout (vào file JSON)** rồi chờ nhập. Luôn thêm `</dev/null`.
+- `--compact` xuất **CSV**, không phải JSON; `jq` và lệnh grep JSON sẽ không ra gì.
+
+`--no-reinstall-driver`: mặc định mỗi lần gọi `test`/`hierarchy` đều cài lại driver. Nếu driver lỗi, chạy 1 lần không có cờ này.
 
 ### Bước 3 — Trích selector TRÊN ĐĨA (không đọc blob vào context)
 ```bash
-# testID (RN) → land ở resource-id; + text/hint labels
-grep -rhoE '"resource-id"[: ]+"[^"]+"' dumps/ | sort -u
-grep -rhoE '"(text|hintText|accessibilityText)"[: ]+"[^"]+"' dumps/ | sort -u
+#!/usr/bin/env bash
+# One line per selector: screen, count on that screen, id, text, hint
+set -euo pipefail
+for f in dumps/*.json; do
+  jq -r --arg s "$(basename "$f" .json)" '
+    [.. | objects | .attributes? // empty
+      | {id: (."resource-id" // ""), text: (.text // ""), hint: (.hintText // ""), a11y: (.accessibilityText // "")}
+      | select(.id + .text + .hint + .a11y != "")]
+    | group_by(if .id != "" then ["id", .id] else ["other", .text, .hint, .a11y] end)[]
+    | [$s, "x\(length)", .[0].id, .[0].text, .[0].hint, .[0].a11y] | @tsv' "$f"
+done
 ```
-Chỉ khối grep gọn này vào context, KHÔNG phải 600KB JSON.
+Kết quả (cột: màn, số lần xuất hiện, id, text, hint, accessibilityText):
+```
+crm   x1  clients-search   Search
+crm   x2  row              Nguyen "An"
+```
+- **`x2` trở lên** = id trùng trên cùng màn: `tapOn: { id }` không đủ, thêm `index:`, `text:` hoặc `below:`.
+- `grep '"text"'` bị cắt ở dấu `"` bên trong text, và gộp mọi màn nên mất thông tin id thuộc màn nào/bị trùng.
+
+Chỉ bảng này vào context, KHÔNG phải 600KB JSON.
 
 ### Bước 4 — Cache vào `ELEMENT_MAP.md` (artifact bền của project)
 Ghi catalog: mỗi module → id chính, input không-testID → placeholder/`below:`, `<uuid>` dynamic →
@@ -93,15 +122,19 @@ match bằng `text:`+`below:`. Kèm ngày + build versionCode. **Đây là ngu�
 ## Deep link — bỏ luôn bước nav (nhanh nhất)
 Nếu app có scheme (vd `olivia://`), nhảy thẳng vào màn cần thay vì tap nav:
 ```yaml
+appId: com.olivia.mobile.staging
+---
 - openLink: "olivia://clients/new"   # thẳng tới form, bỏ Home→tab→add
-- maestro hierarchy > dumps/crm-create.json
+- assertVisible: { id: "client-name" }
 ```
+Chạy flow này xong mới gọi `maestro hierarchy` ở shell (như Bước 2).
 Xem `[[maestro-test-scaling]]` (deep-link bỏ nav ~70%).
 
 ---
 
 ## uiautomator KHÔNG dùng cho React Native
-`adb shell uiautomator dump` trả tree gần rỗng cho RN/Expo (render canvas, chỉ thấy native chrome).
+`adb shell uiautomator dump` có thể trả tree thiếu/rỗng với app RN/Expo. Không phải vì "render canvas": RN dùng native view và
+đưa `testID` vào `resource-id`, nên tree rỗng thường là màn chưa load xong hoặc thiếu `testID`; kiểm tra hai điều này trước.
 **Luôn `maestro hierarchy`** — đúng a11y tree Maestro dùng, testID hiện ra. Container rỗng cả trong
 hierarchy (bug Maestro đã biết) → fallback `text:`/relative/screenshot.
 
@@ -118,7 +151,7 @@ Dò mù N cách là nút thắt lớn nhất. Xem `[[ask-when-stuck]]`, `[[feedb
 2. [ ] Login 1 lần, để app parked
 3. [ ] Chain nav+dump nhiều màn trong warm session, dump ra **file**
 4. [ ] Deep link cho màn nào có scheme (bỏ nav)
-5. [ ] `grep` testID/text trên đĩa — không đọc blob vào context
+5. [ ] `extract.sh` trên đĩa, xem dòng `x2`+ — không đọc blob vào context
 6. [ ] Ghi `ELEMENT_MAP.md` (id + placeholder + uuid rule + build version)
 7. [ ] Build flow TỪ map — không dump lại
 
@@ -129,3 +162,8 @@ Dò mù N cách là nút thắt lớn nhất. Xem `[[ask-when-stuck]]`, `[[feedb
 - ❌ Full-suite rerun để verify 1 selector — chạy canary 1 flow thôi
 
 Liên quan: `[[maestro-studio]]` (§Element discovery), `[[maestro-speed-optimization]]`, `[[maestro-test-scaling]]`.
+
+## Sources
+- https://github.com/mobile-dev-inc/maestro/blob/cli-2.14.0/maestro-cli/src/main/java/maestro/cli/command/PrintHierarchyCommand.kt (`--compact` = CSV, cài lại driver mặc định)
+- https://github.com/mobile-dev-inc/maestro/releases/tag/cli-2.14.0 — các lỗi lệnh ở trên đã chạy thử. Script được thử với cây hierarchy thật từ Chromium và một `maestro` giả lập; **chưa chạy trên thiết bị Android/iOS**.
+- https://github.com/facebook/react-native/blob/main/packages/react-native/ReactAndroid/src/main/java/com/facebook/react/uimanager/ReactAccessibilityDelegate.kt (`testID` → `viewIdResourceName`)

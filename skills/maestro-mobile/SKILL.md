@@ -297,8 +297,8 @@ profile__avatar-image
 ### Kiểm tra testID trên device
 
 ```bash
-# iOS — xem accessibility tree (Maestro Inspector)
-maestro studio
+# iOS + Android — cây element mà Maestro dùng (`maestro studio` đã bị gỡ khỏi CLI từ 2.6.0, xem skill maestro-studio)
+maestro hierarchy </dev/null > screen.json
 
 # Android — dump UI hierarchy
 adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml
@@ -611,7 +611,7 @@ env:
 | Keyboard covers element | Soft keyboard showing | Add `hideKeyboard` before next tap |
 | App relaunches mid-flow | `launchApp` in runFlow resets | Use `clearState` instead of `launchApp` in sub-flows |
 | Video recording empty | Stopped too early | Add `waitForAnimationToEnd` before `stopRecording` |
-| `uiautomator dump` returns near-empty tree | React Native / Expo renders to canvas — no native testIDs | Use `maestro hierarchy` (a11y tree, shows RN `testID`→`id`), not adb uiautomator |
+| `uiautomator dump` returns near-empty tree | Screen not settled, or no `testID` set (RN does use native views and exposes `testID` as `resource-id`) | Use `maestro hierarchy` (a11y tree, shows RN `testID`→`id`), not adb uiautomator |
 | `assertVisible: "X"` fails though "X" is on screen | Maestro matches the element's **whole** text; node is e.g. "First Last" not "Last" | Use regex for substring: `assertVisible: ".*X.*"` |
 | Assert/tap matches the search box, not the result | Typing into a search input makes the box **echo** your text → it matches your selector | Target the result relatively: `text: "X"` + `below: { id: search-input }` — never assert the bare typed text |
 | `device offline` / `unauthorized` mid-run | USB drops when screen locks (esp. Samsung) | `adb reconnect && adb wait-for-device`; `stay_on_while_plugged_in 3`; keep phone unlocked |
@@ -740,7 +740,7 @@ maestro test --reinstall-driver flows/ios/
 # Target a specific iOS minor version / device model instead of "whatever booted simulator"
 maestro test --device-os "17.4" --device-model "iPhone 15" flows/
 
-# Shrink hierarchy JSON output by dropping empty fields (useful when piping to an LLM/agent)
+# Smaller output for an LLM/agent: CSV (element_num,depth,attributes,parent_num), NOT JSON, so jq fails on it
 maestro hierarchy --compact
 ```
 
